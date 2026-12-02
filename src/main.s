@@ -8,9 +8,9 @@
 
 .section .rodata
 amber_ver_str:
-    .asciz "amber 0.1.8\n"
+    .asciz "amber 0.1.9\n"
 amber_help_str:
-    .asciz "amber 0.1.8 — single-slot terminal hibernation capsule (pure x86_64 asm + CRIU)\n\nUSAGE:\n  amber            Thaw saved state if present, otherwise start $SHELL\n  amber freeze     Freeze the currently running amber session\n  amber status     Show current slot state (running / frozen / idle)\n  amber clean      Discard saved frozen state\n  amber -h|--help  Show this help\n  amber -v         Show version\n"
+    .asciz "amber 0.1.9 — single-slot terminal hibernation capsule (pure x86_64 asm + CRIU)\n\nUSAGE:\n  amber            Thaw saved state if present, otherwise start $SHELL\n  amber freeze     Freeze the currently running amber session\n  amber status     Show current slot state (running / frozen / idle)\n  amber clean      Discard saved frozen state\n  amber -h|--help  Show this help\n  amber -v         Show version\n"
 amber_cmd_h:
     .asciz "-h"
 amber_cmd_help:
@@ -261,12 +261,30 @@ amber_cmd_freeze_fn:
     jz    3f
     movq  %rax, %r12
 
+    # Detect whether 'amber freeze' was invoked from inside the session tree
+    leaq  amber_child_pid_path(%rip), %rdi
+    call  amber_read_pid
+    movq  %rax, %r13
+    movq  $LINUX_GETPID, %rax
+    syscall
+    movq  %rax, %rdi
+    movq  %r13, %rsi
+    call  amber_is_descendant
+    movq  %rax, %r13
+
     movq  $LINUX_KILL, %rax
     movq  %r12, %rdi
     movq  $AMBER_SIGUSR1, %rsi
     syscall
 
-    # Wait synchronously (up to 10s, 50ms steps) for supervisor to unlink amber.pid
+    # Inside the session: exit immediately so CRIU does not dump /usr/bin/amber
+    testq %r13, %r13
+    jz    .Lfreeze_wait_ext
+    xorq  %rax, %rax
+    jmp   4f
+
+.Lfreeze_wait_ext:
+    # Outside the session: wait synchronously (up to 10s, 50ms steps) for supervisor to exit
     movq  $200, %r13
 1:
     call  amber_get_running_pid
@@ -451,8 +469,8 @@ amber_run:
     pushq %r13
     pushq %r14
     pushq %r15
-    # Stack frame: [0..23]=pollfd[3], [24..31]=sigmask, [32..39]=wait_status
-    subq  $48, %rsp
+    # Stack frame: [0..23]=pollfd[3], [24..31]=sigmask, [32..39]=wait_status, [40..47]=is_manual, [48..63]=timespec
+    subq  $64, %rsp
 
     # Refuse double-running on single slot
     call  amber_get_running_pid
@@ -568,6 +586,11 @@ amber_run:
     jmp   .Lcleanup_exit
 
 .Lenter_loop:
+    # Record session root PID so 'amber freeze' can detect in-session invocation
+    leaq  amber_child_pid_path(%rip), %rdi
+    movq  %r15, %rsi
+    call  amber_write_pid
+
     call  amber_term_enter_raw
 
     # Initialize pollfd[3]
@@ -704,6 +727,30 @@ amber_run:
 
 .Ldo_freeze_manual:
     movq  $1, 40(%rsp)
+    # If SIGUSR1 came from inside the session tree (e.g. 'amber freeze' in the shell),
+    # wait until the sender exits and is reaped so CRIU does not capture /usr/bin/amber.
+    movl  amber_siginfo_buf+12(%rip), %edi
+    movq  %r15, %rsi
+    call  amber_is_descendant
+    testq %rax, %rax
+    jz    .Ldo_freeze_common
+    movq  $50, %rbx
+.Lwait_sender:
+    movq  $LINUX_KILL, %rax
+    movl  amber_siginfo_buf+12(%rip), %edi
+    xorq  %rsi, %rsi
+    syscall
+    testq %rax, %rax
+    jnz   .Ldo_freeze_common
+    movq  $0, 48(%rsp)
+    movq  $10000000, 56(%rsp)
+    movq  $AMBER_SYS_NANOSLEEP, %rax
+    leaq  48(%rsp), %rdi
+    xorq  %rsi, %rsi
+    syscall
+    decq  %rbx
+    jnz   .Lwait_sender
+    jmp   .Ldo_freeze_common
 
 .Ldo_freeze_common:
     call  amber_term_restore
@@ -757,10 +804,13 @@ amber_run:
     movq  $LINUX_UNLINK, %rax
     leaq  amber_pid_path(%rip), %rdi
     syscall
+    movq  $LINUX_UNLINK, %rax
+    leaq  amber_child_pid_path(%rip), %rdi
+    syscall
     movq  %rbx, %rax
 
 .Lrun_ret:
-    addq  $48, %rsp
+    addq  $64, %rsp
     popq  %r15
     popq  %r14
     popq  %r13

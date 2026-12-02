@@ -41,6 +41,10 @@ amber_dot:
     .asciz "."
 amber_dotdot:
     .asciz ".."
+amber_proc_prefix:
+    .asciz "/proc/"
+amber_stat_suffix:
+    .asciz "/stat"
 
 .section .bss
 .align 8
@@ -410,6 +414,113 @@ amber_clean_dir:
 
 5:
     popq  %r15
+    popq  %r14
+    popq  %r13
+    popq  %r12
+    ret
+
+# rdi = pid -> rax = ppid (>0) or 0 on error
+.section .text.amber_get_ppid,"axG",@progbits,amber_get_ppid,comdat
+.globl amber_get_ppid
+amber_get_ppid:
+    pushq %r12
+    pushq %r13
+    subq  $328, %rsp
+    movq  %rdi, %r12
+
+    # Build "/proc/<pid>/stat" at 0(%rsp)
+    movq  %rsp, %rdi
+    leaq  amber_proc_prefix(%rip), %rsi
+    call  mem_strcpy
+    movq  %r12, %rdi
+    leaq  6(%rsp), %rsi
+    call  mem_u64_to_dec
+    leaq  6(%rsp,%rax,1), %rdi
+    leaq  amber_stat_suffix(%rip), %rsi
+    call  mem_strcpy
+
+    movq  $LINUX_OPEN, %rax
+    movq  %rsp, %rdi
+    xorq  %rsi, %rsi
+    xorq  %rdx, %rdx
+    syscall
+    cmpq  $0, %rax
+    jl    .Lppid_fail
+    movq  %rax, %r13
+
+    movq  $LINUX_READ, %rax
+    movq  %r13, %rdi
+    leaq  64(%rsp), %rsi
+    movq  $255, %rdx
+    syscall
+    movq  %rax, %r12
+
+    movq  $LINUX_CLOSE, %rax
+    movq  %r13, %rdi
+    syscall
+
+    cmpq  $0, %r12
+    jle   .Lppid_fail
+    movb  $0, 64(%rsp,%r12,1)
+
+    # Find last ')' in stat buffer (comm may contain spaces/parens)
+    movq  %r12, %rcx
+1:
+    testq %rcx, %rcx
+    jz    .Lppid_fail
+    decq  %rcx
+    cmpb  $')', 64(%rsp,%rcx,1)
+    jne   1b
+
+    # Format after ')': " <state> <ppid> ..." -> ppid starts at index + 4
+    addq  $4, %rcx
+    cmpq  %r12, %rcx
+    jge   .Lppid_fail
+    leaq  64(%rsp,%rcx,1), %rdi
+    call  mem_dec_to_u64
+    jmp   .Lppid_ret
+
+.Lppid_fail:
+    xorq  %rax, %rax
+.Lppid_ret:
+    addq  $328, %rsp
+    popq  %r13
+    popq  %r12
+    ret
+
+# rdi = pid, rsi = ancestor_pid -> rax = 1 if pid == ancestor_pid or descends from it, else 0
+.section .text.amber_is_descendant,"axG",@progbits,amber_is_descendant,comdat
+.globl amber_is_descendant
+amber_is_descendant:
+    pushq %r12
+    pushq %r13
+    pushq %r14
+    testq %rdi, %rdi
+    jz    .Ldesc_no
+    testq %rsi, %rsi
+    jz    .Ldesc_no
+    movq  %rdi, %r12
+    movq  %rsi, %r13
+    movq  $64, %r14
+1:
+    cmpq  %r13, %r12
+    je    .Ldesc_yes
+    cmpq  $1, %r12
+    jle   .Ldesc_no
+    decq  %r14
+    jz    .Ldesc_no
+    movq  %r12, %rdi
+    call  amber_get_ppid
+    testq %rax, %rax
+    jz    .Ldesc_no
+    movq  %rax, %r12
+    jmp   1b
+.Ldesc_yes:
+    movq  $1, %rax
+    jmp   .Ldesc_ret
+.Ldesc_no:
+    xorq  %rax, %rax
+.Ldesc_ret:
     popq  %r14
     popq  %r13
     popq  %r12
