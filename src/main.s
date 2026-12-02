@@ -8,9 +8,9 @@
 
 .section .rodata
 amber_ver_str:
-    .asciz "amber 0.1.4\n"
+    .asciz "amber 0.1.5\n"
 amber_help_str:
-    .asciz "amber 0.1.4 — single-slot terminal hibernation capsule (pure x86_64 asm + CRIU)\n\nUSAGE:\n  amber            Thaw saved state if present, otherwise start $SHELL\n  amber freeze     Freeze the currently running amber session\n  amber status     Show current slot state (running / frozen / idle)\n  amber clean      Discard saved frozen state\n  amber -h|--help  Show this help\n  amber -v         Show version\n"
+    .asciz "amber 0.1.5 — single-slot terminal hibernation capsule (pure x86_64 asm + CRIU)\n\nUSAGE:\n  amber            Thaw saved state if present, otherwise start $SHELL\n  amber freeze     Freeze the currently running amber session\n  amber status     Show current slot state (running / frozen / idle)\n  amber clean      Discard saved frozen state\n  amber -h|--help  Show this help\n  amber -v         Show version\n"
 amber_cmd_h:
     .asciz "-h"
 amber_cmd_help:
@@ -52,6 +52,8 @@ amber_msg_pty_fail:
     .asciz "amber: failed to open PTY\n"
 amber_msg_spawn_fail:
     .asciz "amber: failed to spawn shell\n"
+amber_msg_thawed:
+    .asciz "amber: thawed (press Enter if prompt is blank)\r\n"
 amber_msg_freeze_sent:
     .asciz "amber: freeze signal sent\n"
 amber_hint_io_uring_needle:
@@ -61,11 +63,11 @@ amber_hint_io_uring_msg:
 amber_hint_perm_needle:
     .asciz "Permission denied"
 amber_hint_perm_msg:
-    .asciz "amber: hint: permission denied (try 'sudo setcap cap_checkpoint_restore,cap_sys_ptrace,cap_sys_admin+eip /usr/bin/criu')\r\n"
+    .asciz "amber: hint: permission denied (try 'sudo setcap cap_checkpoint_restore,cap_sys_ptrace,cap_sys_admin,cap_dac_read_search+eip /usr/bin/criu')\r\n"
 amber_hint_seccomp_needle:
     .asciz "suspending seccomp"
 amber_hint_seccomp_msg:
-    .asciz "amber: hint: CRIU needs cap_sys_admin for seccomp filter (run 'sudo setcap cap_checkpoint_restore,cap_sys_ptrace,cap_sys_admin+eip /usr/bin/criu')\r\n"
+    .asciz "amber: hint: CRIU needs cap_sys_admin for seccomp filter (run 'sudo setcap cap_checkpoint_restore,cap_sys_ptrace,cap_sys_admin,cap_dac_read_search+eip /usr/bin/criu')\r\n"
 
 # 4-instruction seccomp BPF filter: return -ENOSYS for io_uring_setup (425)
 .align 8
@@ -494,7 +496,7 @@ amber_run:
     syscall
 
     cmpq  $0, %r15
-    jg    .Lenter_loop
+    jg    .Lthaw_ok
 
     leaq  amber_msg_restore_fail(%rip), %rdi
     call  std_eprint
@@ -502,6 +504,27 @@ amber_run:
     call  amber_print_log_hint
     movq  $1, %rbx
     jmp   .Lcleanup_exit
+
+.Lthaw_ok:
+    leaq  amber_msg_thawed(%rip), %rdi
+    call  std_eprint
+    movq  %r12, %rdi
+    call  amber_pty_sync_winsize
+    # Send SIGWINCH to foreground pgrp so TUIs (btop/zellij/copilot/vim) redraw immediately
+    movl  $0, 32(%rsp)
+    movq  $LINUX_IOCTL, %rax
+    movq  %r12, %rdi
+    movq  $AMBER_TIOCGPGRP, %rsi
+    leaq  32(%rsp), %rdx
+    syscall
+    movslq 32(%rsp), %rdi
+    cmpq  $0, %rdi
+    jle   .Lenter_loop
+    negq  %rdi
+    movq  $LINUX_KILL, %rax
+    movq  $AMBER_SIGWINCH, %rsi
+    syscall
+    jmp   .Lenter_loop
 
 .Lstart_fresh:
     movq  %r13, %rdi

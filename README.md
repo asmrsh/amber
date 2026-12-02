@@ -37,7 +37,7 @@ The static binary is built at `.asmr/build/amber`.
 To freeze and thaw without running `amber` as root (including capability-elevated TUIs like `btop` and `io_uring`-based runtimes like Node.js / `copilot`), grant CRIU the required capabilities once:
 
 ```sh
-sudo setcap cap_checkpoint_restore,cap_sys_ptrace,cap_sys_admin+eip /usr/bin/criu
+sudo setcap cap_checkpoint_restore,cap_sys_ptrace,cap_sys_admin,cap_dac_read_search+eip /usr/bin/criu
 ```
 
 *(How it works: `amber` sets `PR_SET_NO_NEW_PRIVS` and a 4-instruction seccomp BPF filter on its child process tree that returns `ENOSYS` for `io_uring_setup`, so Node.js/libuv/Rust apps transparently fall back to `epoll` without touching any host sysctls. Consequently, `sudo` is disabled inside `amber`.)*
