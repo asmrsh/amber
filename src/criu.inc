@@ -39,7 +39,7 @@ amber_arg_restore_log:
 amber_arg_pidfile:
     .asciz "--pidfile"
 amber_arg_tcp:
-    .asciz "--tcp-established"
+    .asciz "--tcp-close"
 amber_arg_ext_unix:
     .asciz "--ext-unix-sk"
 amber_arg_unpriv:

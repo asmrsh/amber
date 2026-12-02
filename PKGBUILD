@@ -1,6 +1,6 @@
 # Maintainer: LIghtJUNction <lightjunction@users.noreply.github.com>
 pkgname=amber-term
-pkgver=0.1.3
+pkgver=0.1.4
 pkgrel=1
 pkgdesc="Single-slot terminal hibernation capsule in pure x86_64 assembly (CRIU-backed)"
 arch=('x86_64')
