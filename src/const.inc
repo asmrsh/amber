@@ -5,6 +5,7 @@
 
 # Extra syscalls not in linux/syscall.inc
 .equ AMBER_SYS_RT_SIGPROCMASK, 14
+.equ AMBER_SYS_NANOSLEEP,      35
 .equ AMBER_SYS_SETSID,         112
 .equ AMBER_SYS_PRCTL,          157
 .equ AMBER_SYS_SIGNALFD4,      289

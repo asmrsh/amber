@@ -8,9 +8,9 @@
 
 .section .rodata
 amber_ver_str:
-    .asciz "amber 0.1.5\n"
+    .asciz "amber 0.1.6\n"
 amber_help_str:
-    .asciz "amber 0.1.5 — single-slot terminal hibernation capsule (pure x86_64 asm + CRIU)\n\nUSAGE:\n  amber            Thaw saved state if present, otherwise start $SHELL\n  amber freeze     Freeze the currently running amber session\n  amber status     Show current slot state (running / frozen / idle)\n  amber clean      Discard saved frozen state\n  amber -h|--help  Show this help\n  amber -v         Show version\n"
+    .asciz "amber 0.1.6 — single-slot terminal hibernation capsule (pure x86_64 asm + CRIU)\n\nUSAGE:\n  amber            Thaw saved state if present, otherwise start $SHELL\n  amber freeze     Freeze the currently running amber session\n  amber status     Show current slot state (running / frozen / idle)\n  amber clean      Discard saved frozen state\n  amber -h|--help  Show this help\n  amber -v         Show version\n"
 amber_cmd_h:
     .asciz "-h"
 amber_cmd_help:
@@ -252,21 +252,57 @@ amber_cmd_status_fn:
 
 .globl amber_cmd_freeze_fn
 amber_cmd_freeze_fn:
+    pushq %r12
+    pushq %r13
+    subq  $24, %rsp
+
     call  amber_get_running_pid
     testq %rax, %rax
-    jz    1f
-    movq  %rax, %rdi
+    jz    3f
+    movq  %rax, %r12
+
     movq  $LINUX_KILL, %rax
+    movq  %r12, %rdi
     movq  $AMBER_SIGUSR1, %rsi
     syscall
-    leaq  amber_msg_freeze_sent(%rip), %rdi
+
+    # Wait synchronously (up to 10s, 50ms steps) for supervisor to finish freezing
+    movq  $200, %r13
+1:
+    movq  $LINUX_KILL, %rax
+    movq  %r12, %rdi
+    xorq  %rsi, %rsi
+    syscall
+    testq %rax, %rax
+    jnz   2f
+
+    movq  $0, (%rsp)
+    movq  $50000000, 8(%rsp)
+    movq  $AMBER_SYS_NANOSLEEP, %rax
+    movq  %rsp, %rdi
+    xorq  %rsi, %rsi
+    syscall
+
+    decq  %r13
+    jnz   1b
+
+    leaq  amber_msg_freeze_fail(%rip), %rdi
+    call  std_eprint
+    movq  $1, %rax
+    jmp   4f
+2:
+    leaq  amber_msg_frozen_ok(%rip), %rdi
     call  std_print
     xorq  %rax, %rax
-    ret
-1:
+    jmp   4f
+3:
     leaq  amber_msg_not_running(%rip), %rdi
     call  std_eprint
     movq  $1, %rax
+4:
+    addq  $24, %rsp
+    popq  %r13
+    popq  %r12
     ret
 
 .globl amber_cmd_clean_fn
