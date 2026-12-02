@@ -26,6 +26,8 @@ amber_is_tty:
     .quad 0
 amber_had_tty:
     .quad 0
+amber_jiggle_pending:
+    .quad 0
 amber_pts_path:
     .skip 64
 
@@ -186,6 +188,36 @@ amber_pty_sync_winsize:
     cmpq  $0, %rax
     jl    1f
 
+    movq  $LINUX_IOCTL, %rax
+    movq  %r12, %rdi
+    movq  $AMBER_TIOCSWINSZ, %rsi
+    movq  %rsp, %rdx
+    syscall
+1:
+    addq  $16, %rsp
+    popq  %r12
+    ret
+
+# rdi = master_fd -> sets PTY winsize to (rows, cols - 1) to force diff-based TUIs to full-redraw
+.section .text.amber_pty_jiggle_winsize,"axG",@progbits,amber_pty_jiggle_winsize,comdat
+.globl amber_pty_jiggle_winsize
+amber_pty_jiggle_winsize:
+    pushq %r12
+    subq  $16, %rsp
+    movq  %rdi, %r12
+
+    movq  $LINUX_IOCTL, %rax
+    movq  $LINUX_STDIN, %rdi
+    movq  $AMBER_TIOCGWINSZ, %rsi
+    movq  %rsp, %rdx
+    syscall
+    cmpq  $0, %rax
+    jl    1f
+
+    cmpw  $2, 2(%rsp)
+    jbe   2f
+    decw  2(%rsp)
+2:
     movq  $LINUX_IOCTL, %rax
     movq  %r12, %rdi
     movq  $AMBER_TIOCSWINSZ, %rsi

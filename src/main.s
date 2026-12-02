@@ -8,9 +8,9 @@
 
 .section .rodata
 amber_ver_str:
-    .asciz "amber 0.1.7\n"
+    .asciz "amber 0.1.8\n"
 amber_help_str:
-    .asciz "amber 0.1.7 — single-slot terminal hibernation capsule (pure x86_64 asm + CRIU)\n\nUSAGE:\n  amber            Thaw saved state if present, otherwise start $SHELL\n  amber freeze     Freeze the currently running amber session\n  amber status     Show current slot state (running / frozen / idle)\n  amber clean      Discard saved frozen state\n  amber -h|--help  Show this help\n  amber -v         Show version\n"
+    .asciz "amber 0.1.8 — single-slot terminal hibernation capsule (pure x86_64 asm + CRIU)\n\nUSAGE:\n  amber            Thaw saved state if present, otherwise start $SHELL\n  amber freeze     Freeze the currently running amber session\n  amber status     Show current slot state (running / frozen / idle)\n  amber clean      Discard saved frozen state\n  amber -h|--help  Show this help\n  amber -v         Show version\n"
 amber_cmd_h:
     .asciz "-h"
 amber_cmd_help:
@@ -53,7 +53,7 @@ amber_msg_pty_fail:
 amber_msg_spawn_fail:
     .asciz "amber: failed to spawn shell\n"
 amber_msg_thawed:
-    .asciz "amber: thawed (press Enter if prompt is blank)\r\n"
+    .asciz "\033[2J\033[Hamber: thawed (press Enter if prompt is blank)\r\n"
 amber_msg_freeze_sent:
     .asciz "amber: freeze signal sent\n"
 amber_hint_io_uring_needle:
@@ -541,22 +541,11 @@ amber_run:
 .Lthaw_ok:
     leaq  amber_msg_thawed(%rip), %rdi
     call  std_eprint
+    # Jiggle PTY width by -1 col so diff-based TUIs (copilot/Ink, btop, zellij, vim)
+    # invalidate their cached framebuffer, then restore real size after 80ms in poll loop.
     movq  %r12, %rdi
-    call  amber_pty_sync_winsize
-    # Send SIGWINCH to foreground pgrp so TUIs (btop/zellij/copilot/vim) redraw immediately
-    movl  $0, 32(%rsp)
-    movq  $LINUX_IOCTL, %rax
-    movq  %r12, %rdi
-    movq  $AMBER_TIOCGPGRP, %rsi
-    leaq  32(%rsp), %rdx
-    syscall
-    movslq 32(%rsp), %rdi
-    cmpq  $0, %rdi
-    jle   .Lenter_loop
-    negq  %rdi
-    movq  $LINUX_KILL, %rax
-    movq  $AMBER_SIGWINCH, %rsi
-    syscall
+    call  amber_pty_jiggle_winsize
+    movq  $1, amber_jiggle_pending(%rip)
     jmp   .Lenter_loop
 
 .Lstart_fresh:
@@ -600,16 +589,29 @@ amber_run:
     movw  $0, 14(%rsp)
     movw  $0, 22(%rsp)
 
+    movq  $-1, %rdx
+    cmpq  $0, amber_jiggle_pending(%rip)
+    je    .Ldo_poll
+    movq  $80, %rdx
+.Ldo_poll:
     movq  $LINUX_POLL, %rax
     movq  %rsp, %rdi
     movq  $3, %rsi
-    movq  $-1, %rdx
     syscall
     cmpq  $0, %rax
     jg    .Lcheck_pty
+    je    .Lpoll_timeout
     cmpq  $-4, %rax
     je    .Lpoll_loop
     jmp   .Ldo_freeze
+
+.Lpoll_timeout:
+    cmpq  $0, amber_jiggle_pending(%rip)
+    je    .Lpoll_loop
+    movq  $0, amber_jiggle_pending(%rip)
+    movq  %r12, %rdi
+    call  amber_pty_sync_winsize
+    jmp   .Lpoll_loop
 
 .Lcheck_pty:
     movzwl 14(%rsp), %eax
