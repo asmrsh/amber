@@ -6,7 +6,11 @@
 # Extra syscalls not in linux/syscall.inc
 .equ AMBER_SYS_RT_SIGPROCMASK, 14
 .equ AMBER_SYS_SETSID,         112
+.equ AMBER_SYS_PRCTL,          157
 .equ AMBER_SYS_SIGNALFD4,      289
+
+# prctl constants
+.equ AMBER_PR_SET_NO_NEW_PRIVS, 38
 
 # Signal numbers
 .equ AMBER_SIGHUP,             1

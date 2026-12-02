@@ -8,9 +8,9 @@
 
 .section .rodata
 amber_ver_str:
-    .asciz "amber 0.1.1\n"
+    .asciz "amber 0.1.2\n"
 amber_help_str:
-    .asciz "amber 0.1.1 — single-slot terminal hibernation capsule (pure x86_64 asm + CRIU)\n\nUSAGE:\n  amber            Thaw saved state if present, otherwise start $SHELL\n  amber freeze     Freeze the currently running amber session\n  amber status     Show current slot state (running / frozen / idle)\n  amber clean      Discard saved frozen state\n  amber -h|--help  Show this help\n  amber -v         Show version\n"
+    .asciz "amber 0.1.2 — single-slot terminal hibernation capsule (pure x86_64 asm + CRIU)\n\nUSAGE:\n  amber            Thaw saved state if present, otherwise start $SHELL\n  amber freeze     Freeze the currently running amber session\n  amber status     Show current slot state (running / frozen / idle)\n  amber clean      Discard saved frozen state\n  amber -h|--help  Show this help\n  amber -v         Show version\n"
 amber_cmd_h:
     .asciz "-h"
 amber_cmd_help:
@@ -44,6 +44,8 @@ amber_msg_frozen_ok:
     .asciz "\namber: frozen\n"
 amber_msg_freeze_fail:
     .asciz "\namber: freeze failed (check dump.log in state dir)\n"
+amber_msg_freeze_fail_keep:
+    .asciz "\r\namber: freeze failed — session kept alive (check ~/.local/state/amber/dump.log)\r\n"
 amber_msg_restore_fail:
     .asciz "amber: restore failed (check restore.log in state dir; snapshot preserved)\n"
 amber_msg_pty_fail:
@@ -52,6 +54,14 @@ amber_msg_spawn_fail:
     .asciz "amber: failed to spawn shell\n"
 amber_msg_freeze_sent:
     .asciz "amber: freeze signal sent\n"
+amber_hint_io_uring_needle:
+    .asciz "io_uring"
+amber_hint_io_uring_msg:
+    .asciz "amber: hint: process uses io_uring (unsupported by CRIU); run 'sudo sysctl -w kernel.io_uring_disabled=2' to freeze Node.js/copilot\r\n"
+amber_hint_perm_needle:
+    .asciz "Permission denied"
+amber_hint_perm_msg:
+    .asciz "amber: hint: permission denied (try 'sudo setcap cap_checkpoint_restore,cap_sys_ptrace+eip /usr/bin/criu')\r\n"
 
 .section .bss
 .align 8
@@ -264,7 +274,7 @@ amber_spawn_shell:
     pushq %r13
     pushq %r14
     pushq %r15
-    subq  $8, %rsp
+    subq  $24, %rsp
 
     movq  %rdi, %r12      # slave_fd
     movq  %rsi, %r13      # master_fd
@@ -335,6 +345,15 @@ amber_spawn_shell:
     movq  %r14, %rdi
     syscall
 
+    # Set NO_NEW_PRIVS so cap-elevated TUIs (e.g. btop) drop file caps and stay dumpable
+    movq  $AMBER_SYS_PRCTL, %rax
+    movq  $AMBER_PR_SET_NO_NEW_PRIVS, %rdi
+    movq  $1, %rsi
+    xorq  %rdx, %rdx
+    xorq  %r10, %r10
+    xorq  %r8, %r8
+    syscall
+
     leaq  amber_shell_argv(%rip), %rsi
     movq  %r15, 0(%rsi)
     movq  $0, 8(%rsi)
@@ -348,7 +367,7 @@ amber_spawn_shell:
     syscall
 
 9:
-    addq  $8, %rsp
+    addq  $24, %rsp
     popq  %r15
     popq  %r14
     popq  %r13
@@ -445,6 +464,8 @@ amber_run:
 
     leaq  amber_msg_restore_fail(%rip), %rdi
     call  std_eprint
+    leaq  amber_restore_log_path(%rip), %rdi
+    call  amber_print_log_hint
     movq  $1, %rbx
     jmp   .Lcleanup_exit
 
@@ -565,8 +586,11 @@ amber_run:
     je    .Lon_winch
     cmpl  $AMBER_SIGCHLD, %eax
     je    .Lon_chld
-    # SIGTERM, SIGHUP, SIGUSR1, SIGQUIT -> freeze!
-    jmp   .Ldo_freeze
+    cmpl  $AMBER_SIGUSR1, %eax
+    je    .Ldo_freeze_manual
+    # SIGTERM, SIGHUP, SIGQUIT -> forced freeze
+    movq  $0, 40(%rsp)
+    jmp   .Ldo_freeze_common
 
 .Lon_winch:
     movq  %r12, %rdi
@@ -583,6 +607,13 @@ amber_run:
     jmp   .Lsig_drain
 
 .Ldo_freeze:
+    movq  $0, 40(%rsp)
+    jmp   .Ldo_freeze_common
+
+.Ldo_freeze_manual:
+    movq  $1, 40(%rsp)
+
+.Ldo_freeze_common:
     call  amber_term_restore
     movq  %r15, %rdi
     movq  amber_envp(%rip), %rsi
@@ -595,10 +626,22 @@ amber_run:
     jmp   .Lcleanup_exit
 
 .Lfreeze_failed:
+    cmpq  $1, 40(%rsp)
+    je    .Lfreeze_failed_keep
     leaq  amber_msg_freeze_fail(%rip), %rdi
     call  std_eprint
+    leaq  amber_dump_log_path(%rip), %rdi
+    call  amber_print_log_hint
     movq  $1, %rbx
     jmp   .Lcleanup_exit
+
+.Lfreeze_failed_keep:
+    leaq  amber_msg_freeze_fail_keep(%rip), %rdi
+    call  std_eprint
+    leaq  amber_dump_log_path(%rip), %rdi
+    call  amber_print_log_hint
+    call  amber_term_enter_raw
+    jmp   .Lpoll_loop
 
 .Lnormal_exit:
     call  amber_term_restore
@@ -629,4 +672,50 @@ amber_run:
     popq  %r13
     popq  %r12
     popq  %rbx
+    ret
+
+# rdi = log_path -> reads up to 4095 bytes of log and prints actionable hints if matched
+.globl amber_print_log_hint
+amber_print_log_hint:
+    pushq %r12
+    movq  $LINUX_OPEN, %rax
+    xorq  %rsi, %rsi
+    xorq  %rdx, %rdx
+    syscall
+    cmpq  $0, %rax
+    jl    3f
+    movq  %rax, %r12
+
+    movq  $LINUX_READ, %rax
+    movq  %r12, %rdi
+    leaq  amber_io_buf(%rip), %rsi
+    movq  $4095, %rdx
+    syscall
+    pushq %rax
+    movq  $LINUX_CLOSE, %rax
+    movq  %r12, %rdi
+    syscall
+    popq  %rax
+    cmpq  $0, %rax
+    jle   3f
+    leaq  amber_io_buf(%rip), %r8
+    movb  $0, (%r8,%rax,1)
+
+    leaq  amber_io_buf(%rip), %rdi
+    leaq  amber_hint_io_uring_needle(%rip), %rsi
+    call  mem_contains_ci
+    testq %rax, %rax
+    jz    1f
+    leaq  amber_hint_io_uring_msg(%rip), %rdi
+    call  std_eprint
+1:
+    leaq  amber_io_buf(%rip), %rdi
+    leaq  amber_hint_perm_needle(%rip), %rsi
+    call  mem_contains_ci
+    testq %rax, %rax
+    jz    3f
+    leaq  amber_hint_perm_msg(%rip), %rdi
+    call  std_eprint
+3:
+    popq  %r12
     ret
