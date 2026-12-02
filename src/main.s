@@ -8,9 +8,9 @@
 
 .section .rodata
 amber_ver_str:
-    .asciz "amber 0.1.0\n"
+    .asciz "amber 0.1.1\n"
 amber_help_str:
-    .asciz "amber 0.1.0 — single-slot terminal hibernation capsule (pure x86_64 asm + CRIU)\n\nUSAGE:\n  amber            Thaw saved state if present, otherwise start $SHELL\n  amber freeze     Freeze the currently running amber session\n  amber status     Show current slot state (running / frozen / idle)\n  amber clean      Discard saved frozen state\n  amber -h|--help  Show this help\n  amber -v         Show version\n"
+    .asciz "amber 0.1.1 — single-slot terminal hibernation capsule (pure x86_64 asm + CRIU)\n\nUSAGE:\n  amber            Thaw saved state if present, otherwise start $SHELL\n  amber freeze     Freeze the currently running amber session\n  amber status     Show current slot state (running / frozen / idle)\n  amber clean      Discard saved frozen state\n  amber -h|--help  Show this help\n  amber -v         Show version\n"
 amber_cmd_h:
     .asciz "-h"
 amber_cmd_help:

@@ -25,6 +25,8 @@ amber_suffix_local_state:
     .asciz "/.local/state/amber"
 amber_suffix_img:
     .asciz "/img"
+amber_suffix_plugins:
+    .asciz "/plugins"
 amber_suffix_frozen:
     .asciz "/frozen"
 amber_suffix_amber_pid:
@@ -45,6 +47,8 @@ amber_dotdot:
 amber_state_dir:
     .skip AMBER_PATH_MAX
 amber_img_dir:
+    .skip AMBER_PATH_MAX
+amber_plugins_dir:
     .skip AMBER_PATH_MAX
 amber_frozen_path:
     .skip AMBER_PATH_MAX
@@ -187,6 +191,13 @@ amber_init_paths:
     leaq  amber_suffix_img(%rip), %rsi
     call  mem_strcat
 
+    leaq  amber_plugins_dir(%rip), %rdi
+    leaq  amber_state_dir(%rip), %rsi
+    call  mem_strcpy
+    leaq  amber_plugins_dir(%rip), %rdi
+    leaq  amber_suffix_plugins(%rip), %rsi
+    call  mem_strcat
+
     leaq  amber_frozen_path(%rip), %rdi
     leaq  amber_state_dir(%rip), %rsi
     call  mem_strcpy
@@ -222,8 +233,10 @@ amber_init_paths:
     leaq  amber_suffix_restore_log(%rip), %rsi
     call  mem_strcat
 
-    # Ensure state_dir and img_dir exist
+    # Ensure state_dir, img_dir, and empty plugins_dir exist
     leaq  amber_img_dir(%rip), %rdi
+    call  amber_mkdir_p
+    leaq  amber_plugins_dir(%rip), %rdi
     call  amber_mkdir_p
 
     popq  %r12
