@@ -12,7 +12,7 @@ provides=('amber')
 conflicts=('amber')
 install=amber-term.install
 source=("amber-$pkgver.tar.gz::$url/archive/v$pkgver.tar.gz")
-sha256sums=('SKIP')
+sha256sums=('82fa7386033885034d7ff3896d564b37e11ce2df8731bba2e759b30971fe29f2')
 
 build() {
     cd "$srcdir/amber-$pkgver"
