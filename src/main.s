@@ -8,9 +8,9 @@
 
 .section .rodata
 amber_ver_str:
-    .asciz "amber 0.1.2\n"
+    .asciz "amber 0.1.3\n"
 amber_help_str:
-    .asciz "amber 0.1.2 — single-slot terminal hibernation capsule (pure x86_64 asm + CRIU)\n\nUSAGE:\n  amber            Thaw saved state if present, otherwise start $SHELL\n  amber freeze     Freeze the currently running amber session\n  amber status     Show current slot state (running / frozen / idle)\n  amber clean      Discard saved frozen state\n  amber -h|--help  Show this help\n  amber -v         Show version\n"
+    .asciz "amber 0.1.3 — single-slot terminal hibernation capsule (pure x86_64 asm + CRIU)\n\nUSAGE:\n  amber            Thaw saved state if present, otherwise start $SHELL\n  amber freeze     Freeze the currently running amber session\n  amber status     Show current slot state (running / frozen / idle)\n  amber clean      Discard saved frozen state\n  amber -h|--help  Show this help\n  amber -v         Show version\n"
 amber_cmd_h:
     .asciz "-h"
 amber_cmd_help:
@@ -57,11 +57,31 @@ amber_msg_freeze_sent:
 amber_hint_io_uring_needle:
     .asciz "io_uring"
 amber_hint_io_uring_msg:
-    .asciz "amber: hint: process uses io_uring (unsupported by CRIU); run 'sudo sysctl -w kernel.io_uring_disabled=2' to freeze Node.js/copilot\r\n"
+    .asciz "amber: hint: process uses io_uring (unsupported by CRIU)\r\n"
 amber_hint_perm_needle:
     .asciz "Permission denied"
 amber_hint_perm_msg:
-    .asciz "amber: hint: permission denied (try 'sudo setcap cap_checkpoint_restore,cap_sys_ptrace+eip /usr/bin/criu')\r\n"
+    .asciz "amber: hint: permission denied (try 'sudo setcap cap_checkpoint_restore,cap_sys_ptrace,cap_sys_admin+eip /usr/bin/criu')\r\n"
+amber_hint_seccomp_needle:
+    .asciz "suspending seccomp"
+amber_hint_seccomp_msg:
+    .asciz "amber: hint: CRIU needs cap_sys_admin for seccomp filter (run 'sudo setcap cap_checkpoint_restore,cap_sys_ptrace,cap_sys_admin+eip /usr/bin/criu')\r\n"
+
+# 4-instruction seccomp BPF filter: return -ENOSYS for io_uring_setup (425)
+.align 8
+amber_seccomp_filter:
+    .short 0x0020
+    .byte  0, 0
+    .long  0
+    .short 0x0015
+    .byte  0, 1
+    .long  425
+    .short 0x0006
+    .byte  0, 0
+    .long  0x00050026
+    .short 0x0006
+    .byte  0, 0
+    .long  0x7fff0000
 
 .section .bss
 .align 8
@@ -345,11 +365,25 @@ amber_spawn_shell:
     movq  %r14, %rdi
     syscall
 
-    # Set NO_NEW_PRIVS so cap-elevated TUIs (e.g. btop) drop file caps and stay dumpable
+    # Set NO_NEW_PRIVS so cap-elevated TUIs (e.g. btop) drop file caps and stay dumpable,
+    # and so we can install the io_uring seccomp filter below.
     movq  $AMBER_SYS_PRCTL, %rax
     movq  $AMBER_PR_SET_NO_NEW_PRIVS, %rdi
     movq  $1, %rsi
     xorq  %rdx, %rdx
+    xorq  %r10, %r10
+    xorq  %r8, %r8
+    syscall
+
+    # Install 4-instruction seccomp BPF filter: io_uring_setup (425) -> -ENOSYS
+    # so Node.js / libuv / Rust io_uring apps transparently fall back to epoll.
+    movw  $4, (%rsp)
+    leaq  amber_seccomp_filter(%rip), %rax
+    movq  %rax, 8(%rsp)
+    movq  $AMBER_SYS_PRCTL, %rax
+    movq  $AMBER_PR_SET_SECCOMP, %rdi
+    movq  $AMBER_SECCOMP_MODE_FILTER, %rsi
+    movq  %rsp, %rdx
     xorq  %r10, %r10
     xorq  %r8, %r8
     syscall
@@ -713,8 +747,16 @@ amber_print_log_hint:
     leaq  amber_hint_perm_needle(%rip), %rsi
     call  mem_contains_ci
     testq %rax, %rax
-    jz    3f
+    jz    2f
     leaq  amber_hint_perm_msg(%rip), %rdi
+    call  std_eprint
+2:
+    leaq  amber_io_buf(%rip), %rdi
+    leaq  amber_hint_seccomp_needle(%rip), %rsi
+    call  mem_contains_ci
+    testq %rax, %rax
+    jz    3f
+    leaq  amber_hint_seccomp_msg(%rip), %rdi
     call  std_eprint
 3:
     popq  %r12

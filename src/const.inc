@@ -9,8 +9,10 @@
 .equ AMBER_SYS_PRCTL,          157
 .equ AMBER_SYS_SIGNALFD4,      289
 
-# prctl constants
+# prctl / seccomp constants
+.equ AMBER_PR_SET_SECCOMP,      22
 .equ AMBER_PR_SET_NO_NEW_PRIVS, 38
+.equ AMBER_SECCOMP_MODE_FILTER, 2
 
 # Signal numbers
 .equ AMBER_SIGHUP,             1

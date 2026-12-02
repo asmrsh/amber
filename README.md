@@ -34,23 +34,13 @@ The static binary is built at `.asmr/build/amber`.
 
 ## CRIU Permissions (Non-Root)
 
-To freeze and thaw without running `amber` as root, grant CRIU the checkpoint/restore capabilities once:
+To freeze and thaw without running `amber` as root (including capability-elevated TUIs like `btop` and `io_uring`-based runtimes like Node.js / `copilot`), grant CRIU the required capabilities once:
 
 ```sh
-sudo setcap cap_checkpoint_restore,cap_sys_ptrace+eip /usr/bin/criu
+sudo setcap cap_checkpoint_restore,cap_sys_ptrace,cap_sys_admin+eip /usr/bin/criu
 ```
 
-### Freezing Node.js / `copilot` (io_uring)
-
-Linux CRIU does not yet support checkpointing `io_uring` file descriptors. Node.js 22+ / libuv uses `io_uring` by default, so to freeze Node.js-based CLIs (like `copilot`) cleanly, disable `io_uring` at the kernel level (runtimes transparently fall back to `epoll`):
-
-```sh
-sudo sysctl -w kernel.io_uring_disabled=2
-# Persist across reboots:
-echo 'kernel.io_uring_disabled = 2' | sudo tee /etc/sysctl.d/99-amber-no-iouring.conf
-```
-
-*(Note: `amber` sets `PR_SET_NO_NEW_PRIVS` on the child shell so capability-elevated TUIs like `btop` remain dumpable by non-root CRIU; consequently, `sudo` is disabled inside `amber`.)*
+*(How it works: `amber` sets `PR_SET_NO_NEW_PRIVS` and a 4-instruction seccomp BPF filter on its child process tree that returns `ENOSYS` for `io_uring_setup`, so Node.js/libuv/Rust apps transparently fall back to `epoll` without touching any host sysctls. Consequently, `sudo` is disabled inside `amber`.)*
 
 *(Optional)* On Arch Linux, `criu` package upgrades overwrite `/usr/bin/criu` and clear file capabilities. You can persist them with a pacman hook at `/etc/pacman.d/hooks/criu-caps.hook`:
 
