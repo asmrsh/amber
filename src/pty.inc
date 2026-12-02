@@ -12,6 +12,9 @@ amber_dev_ptmx:
     .asciz "/dev/ptmx"
 amber_dev_pts_prefix:
     .asciz "/dev/pts/"
+amber_term_reset_seq:
+    .ascii "\033[?1049l\033[?25h\033[?1000l\033[?1002l\033[?1003l\033[?1006l\033[?2004l\033[0m"
+.equ AMBER_TERM_RESET_LEN, . - amber_term_reset_seq
 
 .section .bss
 .align 8
@@ -20,6 +23,8 @@ amber_orig_termios:
 amber_raw_termios:
     .skip 64
 amber_is_tty:
+    .quad 0
+amber_had_tty:
     .quad 0
 amber_pts_path:
     .skip 64
@@ -109,6 +114,7 @@ amber_term_enter_raw:
     jl    1f
 
     movq  $1, amber_is_tty(%rip)
+    movq  $1, amber_had_tty(%rip)
     leaq  amber_raw_termios(%rip), %rdi
     leaq  amber_orig_termios(%rip), %rsi
     movq  $64, %rdx
@@ -132,6 +138,21 @@ amber_term_enter_raw:
     ret
 1:
     movq  $0, amber_is_tty(%rip)
+    ret
+
+# Resets TUI terminal modes (alt-screen, cursor, mouse, bracketed paste, SGR) on exit
+.section .text.amber_term_reset_screen,"axG",@progbits,amber_term_reset_screen,comdat
+.globl amber_term_reset_screen
+amber_term_reset_screen:
+    cmpq  $0, amber_had_tty(%rip)
+    je    1f
+    movq  $0, amber_had_tty(%rip)
+    movq  $LINUX_WRITE, %rax
+    movq  $LINUX_STDOUT, %rdi
+    leaq  amber_term_reset_seq(%rip), %rsi
+    movq  $AMBER_TERM_RESET_LEN, %rdx
+    syscall
+1:
     ret
 
 # Restores original host termios if raw mode was entered

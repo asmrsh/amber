@@ -8,9 +8,9 @@
 
 .section .rodata
 amber_ver_str:
-    .asciz "amber 0.1.6\n"
+    .asciz "amber 0.1.7\n"
 amber_help_str:
-    .asciz "amber 0.1.6 — single-slot terminal hibernation capsule (pure x86_64 asm + CRIU)\n\nUSAGE:\n  amber            Thaw saved state if present, otherwise start $SHELL\n  amber freeze     Freeze the currently running amber session\n  amber status     Show current slot state (running / frozen / idle)\n  amber clean      Discard saved frozen state\n  amber -h|--help  Show this help\n  amber -v         Show version\n"
+    .asciz "amber 0.1.7 — single-slot terminal hibernation capsule (pure x86_64 asm + CRIU)\n\nUSAGE:\n  amber            Thaw saved state if present, otherwise start $SHELL\n  amber freeze     Freeze the currently running amber session\n  amber status     Show current slot state (running / frozen / idle)\n  amber clean      Discard saved frozen state\n  amber -h|--help  Show this help\n  amber -v         Show version\n"
 amber_cmd_h:
     .asciz "-h"
 amber_cmd_help:
@@ -266,15 +266,12 @@ amber_cmd_freeze_fn:
     movq  $AMBER_SIGUSR1, %rsi
     syscall
 
-    # Wait synchronously (up to 10s, 50ms steps) for supervisor to finish freezing
+    # Wait synchronously (up to 10s, 50ms steps) for supervisor to unlink amber.pid
     movq  $200, %r13
 1:
-    movq  $LINUX_KILL, %rax
-    movq  %r12, %rdi
-    xorq  %rsi, %rsi
-    syscall
+    call  amber_get_running_pid
     testq %rax, %rax
-    jnz   2f
+    jz    2f
 
     movq  $0, (%rsp)
     movq  $50000000, 8(%rsp)
@@ -713,6 +710,7 @@ amber_run:
     call  amber_criu_dump
     testq %rax, %rax
     jnz   .Lfreeze_failed
+    call  amber_term_reset_screen
     leaq  amber_msg_frozen_ok(%rip), %rdi
     call  std_eprint
     xorq  %rbx, %rbx
@@ -747,6 +745,7 @@ amber_run:
     xorq  %rbx, %rbx
 
 .Lcleanup_exit:
+    call  amber_term_reset_screen
     movq  $LINUX_CLOSE, %rax
     movq  %r12, %rdi
     syscall
