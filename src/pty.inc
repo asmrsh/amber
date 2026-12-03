@@ -2,6 +2,7 @@
 
 .ifndef AMBER_PTY_INC
 .equ AMBER_PTY_INC, 1
+.include "gas-macros/elf.inc"
 
 .include "std/syscall.inc"
 .include "mem/mem.inc"
@@ -32,7 +33,7 @@ amber_pts_path:
     .skip 64
 
 # Allocates a PTY pair -> rax = master_fd (or <0 on err), rdx = slave_fd
-.section .text.amber_pty_open,"axG",@progbits,amber_pty_open,comdat
+.gas_comdat amber_pty_open
 .globl amber_pty_open
 amber_pty_open:
     pushq %r12
@@ -104,7 +105,7 @@ amber_pty_open:
     ret
 
 # Saves host stdin termios and switches stdin to raw mode if it is a TTY
-.section .text.amber_term_enter_raw,"axG",@progbits,amber_term_enter_raw,comdat
+.gas_comdat amber_term_enter_raw
 .globl amber_term_enter_raw
 amber_term_enter_raw:
     movq  $LINUX_IOCTL, %rax
@@ -143,7 +144,7 @@ amber_term_enter_raw:
     ret
 
 # Resets TUI terminal modes (alt-screen, cursor, mouse, bracketed paste, SGR) on exit
-.section .text.amber_term_reset_screen,"axG",@progbits,amber_term_reset_screen,comdat
+.gas_comdat amber_term_reset_screen
 .globl amber_term_reset_screen
 amber_term_reset_screen:
     cmpq  $0, amber_had_tty(%rip)
@@ -158,7 +159,7 @@ amber_term_reset_screen:
     ret
 
 # Restores original host termios if raw mode was entered
-.section .text.amber_term_restore,"axG",@progbits,amber_term_restore,comdat
+.gas_comdat amber_term_restore
 .globl amber_term_restore
 amber_term_restore:
     cmpq  $0, amber_is_tty(%rip)
@@ -173,7 +174,7 @@ amber_term_restore:
     ret
 
 # rdi = master_fd -> copies host stdin winsize to PTY master
-.section .text.amber_pty_sync_winsize,"axG",@progbits,amber_pty_sync_winsize,comdat
+.gas_comdat amber_pty_sync_winsize
 .globl amber_pty_sync_winsize
 amber_pty_sync_winsize:
     pushq %r12
@@ -199,7 +200,7 @@ amber_pty_sync_winsize:
     ret
 
 # rdi = master_fd -> sets PTY winsize to (rows, cols - 1) to force diff-based TUIs to full-redraw
-.section .text.amber_pty_jiggle_winsize,"axG",@progbits,amber_pty_jiggle_winsize,comdat
+.gas_comdat amber_pty_jiggle_winsize
 .globl amber_pty_jiggle_winsize
 amber_pty_jiggle_winsize:
     pushq %r12

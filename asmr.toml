@@ -15,3 +15,4 @@ description = "Single-slot terminal hibernation capsule in pure x86_64 assembly 
 linux = "^0.2"
 mem = "^0.3"
 std = "^0.5"
+gas-macros = "^0.1.2"

@@ -2,25 +2,17 @@
 
 .ifndef AMBER_CONST_INC
 .equ AMBER_CONST_INC, 1
+.include "gas-macros/equ.inc"
 
 # Extra syscalls not in linux/syscall.inc
-.equ AMBER_SYS_RT_SIGPROCMASK, 14
-.equ AMBER_SYS_NANOSLEEP,      35
-.equ AMBER_SYS_SETSID,         112
-.equ AMBER_SYS_PRCTL,          157
+gas_equ AMBER_, "SYS_RT_SIGPROCMASK, 14", "SYS_NANOSLEEP, 35", "SYS_SETSID, 112", "SYS_PRCTL, 157"
 .equ AMBER_SYS_SIGNALFD4,      289
 
 # prctl / seccomp constants
-.equ AMBER_PR_SET_SECCOMP,      22
-.equ AMBER_PR_SET_NO_NEW_PRIVS, 38
-.equ AMBER_SECCOMP_MODE_FILTER, 2
+gas_equ AMBER_, "PR_SET_SECCOMP, 22", "PR_SET_NO_NEW_PRIVS, 38", "SECCOMP_MODE_FILTER, 2"
 
 # Signal numbers
-.equ AMBER_SIGHUP,             1
-.equ AMBER_SIGQUIT,            3
-.equ AMBER_SIGUSR1,            10
-.equ AMBER_SIGTERM,            15
-.equ AMBER_SIGCHLD,            17
+gas_equ AMBER_, "SIGHUP, 1", "SIGQUIT, 3", "SIGUSR1, 10", "SIGTERM, 15", "SIGCHLD, 17"
 .equ AMBER_SIGWINCH,           28
 
 # rt_sigprocmask how
@@ -39,18 +31,11 @@
 .equ AMBER_WNOHANG,            1
 
 # poll events
-.equ AMBER_POLLIN,             0x0001
-.equ AMBER_POLLERR,            0x0008
-.equ AMBER_POLLHUP,            0x0010
+gas_equ AMBER_, "POLLIN, 0x0001", "POLLERR, 0x0008", "POLLHUP, 0x0010"
 
 # ioctl requests (x86_64 Linux)
-.equ AMBER_TCGETS,             0x5401
-.equ AMBER_TCSETS,             0x5402
-.equ AMBER_TIOCSCTTY,          0x540E
-.equ AMBER_TIOCGWINSZ,         0x5413
-.equ AMBER_TIOCSWINSZ,         0x5414
-.equ AMBER_TIOCGPGRP,  0x540F
-.equ AMBER_TIOCGPTN,           0x80045430
+gas_equ AMBER_, "TCGETS, 0x5401", "TCSETS, 0x5402", "TIOCSCTTY, 0x540E", "TIOCGWINSZ, 0x5413"
+gas_equ AMBER_, "TIOCSWINSZ, 0x5414", "TIOCGPGRP, 0x540F", "TIOCGPTN, 0x80045430"
 .equ AMBER_TIOCSPTLCK,         0x40045431
 
 # termios raw-mode bitmasks (Linux struct termios: c_iflag[0], c_oflag[4], c_cflag[8], c_lflag[12])

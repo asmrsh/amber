@@ -2,6 +2,7 @@
 
 .ifndef AMBER_CRIU_INC
 .equ AMBER_CRIU_INC, 1
+.include "gas-macros/elf.inc"
 
 .include "std/syscall.inc"
 .include "std/proc.inc"
@@ -53,7 +54,7 @@ amber_criu_argv:
     .skip 192
 
 # rdi = child_pid, rsi = envp -> rax = 0 on success, non-zero on failure
-.section .text.amber_criu_dump,"axG",@progbits,amber_criu_dump,comdat
+.gas_comdat amber_criu_dump
 .globl amber_criu_dump
 amber_criu_dump:
     pushq %r12
@@ -137,7 +138,7 @@ amber_criu_dump:
     ret
 
 # rdi = slave_fd, rsi = master_fd, rdx = sig_fd, rcx = envp -> rax = restored child_pid (>0) or -1
-.section .text.amber_criu_restore,"axG",@progbits,amber_criu_restore,comdat
+.gas_comdat amber_criu_restore
 .globl amber_criu_restore
 amber_criu_restore:
     pushq %r12

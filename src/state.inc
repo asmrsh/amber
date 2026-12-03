@@ -2,6 +2,7 @@
 
 .ifndef AMBER_STATE_INC
 .equ AMBER_STATE_INC, 1
+.include "gas-macros/elf.inc"
 
 .include "std/syscall.inc"
 .include "std/io.inc"
@@ -68,7 +69,7 @@ amber_dents_buf:
     .skip 8192
 
 # rdi = envp (char **), rsi = prefix ("KEY=") -> rax = value ptr or 0
-.section .text.amber_getenv,"axG",@progbits,amber_getenv,comdat
+.gas_comdat amber_getenv
 .globl amber_getenv
 amber_getenv:
     pushq %r12
@@ -102,7 +103,7 @@ amber_getenv:
     ret
 
 # rdi = path -> ensures directory and parents exist (mkdir -p)
-.section .text.amber_mkdir_p,"axG",@progbits,amber_mkdir_p,comdat
+.gas_comdat amber_mkdir_p
 .globl amber_mkdir_p
 amber_mkdir_p:
     pushq %r12
@@ -142,7 +143,7 @@ amber_mkdir_p:
     ret
 
 # rdi = envp -> populates amber_*_path globals and creates state & img dirs
-.section .text.amber_init_paths,"axG",@progbits,amber_init_paths,comdat
+.gas_comdat amber_init_paths
 .globl amber_init_paths
 amber_init_paths:
     pushq %r12
@@ -247,7 +248,7 @@ amber_init_paths:
     ret
 
 # rdi = path -> rax = 1 if exists (access F_OK == 0), else 0
-.section .text.amber_file_exists,"axG",@progbits,amber_file_exists,comdat
+.gas_comdat amber_file_exists
 .globl amber_file_exists
 amber_file_exists:
     movq  $LINUX_ACCESS, %rax
@@ -262,7 +263,7 @@ amber_file_exists:
     ret
 
 # rdi = path -> creates/truncates empty marker file; rax = 0 on ok, <0 on err
-.section .text.amber_touch_file,"axG",@progbits,amber_touch_file,comdat
+.gas_comdat amber_touch_file
 .globl amber_touch_file
 amber_touch_file:
     movq  $LINUX_OPEN, %rax
@@ -279,7 +280,7 @@ amber_touch_file:
     ret
 
 # rdi = path, rsi = u64 pid -> writes decimal pid\n to file; rax = 0 on ok
-.section .text.amber_write_pid,"axG",@progbits,amber_write_pid,comdat
+.gas_comdat amber_write_pid
 .globl amber_write_pid
 amber_write_pid:
     pushq %r12
@@ -316,7 +317,7 @@ amber_write_pid:
     ret
 
 # rdi = path -> rax = parsed pid (>0) or 0 on error/missing
-.section .text.amber_read_pid,"axG",@progbits,amber_read_pid,comdat
+.gas_comdat amber_read_pid
 .globl amber_read_pid
 amber_read_pid:
     pushq %r12
@@ -352,7 +353,7 @@ amber_read_pid:
     ret
 
 # rdi = dir_path -> unlinks all regular files inside dir_path (skips "." and "..")
-.section .text.amber_clean_dir,"axG",@progbits,amber_clean_dir,comdat
+.gas_comdat amber_clean_dir
 .globl amber_clean_dir
 amber_clean_dir:
     pushq %r12
@@ -420,7 +421,7 @@ amber_clean_dir:
     ret
 
 # rdi = pid -> rax = ppid (>0) or 0 on error
-.section .text.amber_get_ppid,"axG",@progbits,amber_get_ppid,comdat
+.gas_comdat amber_get_ppid
 .globl amber_get_ppid
 amber_get_ppid:
     pushq %r12
@@ -489,7 +490,7 @@ amber_get_ppid:
     ret
 
 # rdi = pid, rsi = ancestor_pid -> rax = 1 if pid == ancestor_pid or descends from it, else 0
-.section .text.amber_is_descendant,"axG",@progbits,amber_is_descendant,comdat
+.gas_comdat amber_is_descendant
 .globl amber_is_descendant
 amber_is_descendant:
     pushq %r12
