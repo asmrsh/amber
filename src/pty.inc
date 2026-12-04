@@ -8,6 +8,39 @@
 .include "src/const.inc"
 .include "asmr-reuse/std/std_write.inc"
 
+# Prepare a new child session and connect stdin, stdout and stderr to the PTY.
+# Requires a writable qword at (%rsp) for the signal mask.
+.macro amber_child_tty slave_fd, master_fd, sig_fd
+    # Unblock all signals
+    movq  $0, (%rsp)
+    movq  $AMBER_SYS_RT_SIGPROCMASK, %rax
+    movq  $AMBER_SIG_SETMASK, %rdi
+    movq  %rsp, %rsi
+    xorq  %rdx, %rdx
+    movq  $8, %r10
+    syscall
+
+    # New session + controlling tty on the slave fd
+    linux_syscall0 $AMBER_SYS_SETSID
+    movq  $LINUX_IOCTL, %rax
+    movq  \slave_fd, %rdi
+    movq  $AMBER_TIOCSCTTY, %rsi
+    xorq  %rdx, %rdx
+    syscall
+
+    # dup2 the slave fd -> 0, 1, 2
+    linux_syscall2 $LINUX_DUP2, \slave_fd, $0
+    linux_syscall2 $LINUX_DUP2, \slave_fd, $1
+    linux_syscall2 $LINUX_DUP2, \slave_fd, $2
+
+    cmpq  $2, \slave_fd
+    jle   3f
+    linux_syscall1 $LINUX_CLOSE, \slave_fd
+3:
+    linux_syscall1 $LINUX_CLOSE, \master_fd
+    linux_syscall1 $LINUX_CLOSE, \sig_fd
+.endm
+
 .section .rodata
 amber_dev_ptmx:
     .asciz "/dev/ptmx"

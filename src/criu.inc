@@ -7,6 +7,28 @@
 
 .include "src/const.inc"
 .include "src/state.inc"
+.include "src/pty.inc"
+
+# Populate the shared argv buffer and append --unprivileged for non-root callers.
+.macro amber_criu_args args:vararg
+    leaq  amber_criu_argv(%rip), %r8
+    .set  .Lcriu_arg_offset\@, 0
+    .irp arg, \args
+        leaq  amber_\arg(%rip), %rax
+        movq  %rax, .Lcriu_arg_offset\@(%r8)
+        .set  .Lcriu_arg_offset\@, .Lcriu_arg_offset\@ + 8
+    .endr
+    linux_syscall0 $LINUX_GETEUID
+    testq %rax, %rax
+    jz    1f
+    leaq  amber_arg_unpriv(%rip), %rax
+    movq  %rax, .Lcriu_arg_offset\@(%r8)
+    movq  $0, .Lcriu_arg_offset\@ + 8(%r8)
+    jmp   2f
+1:
+    movq  $0, .Lcriu_arg_offset\@(%r8)
+2:
+.endm
 
 .section .rodata
 amber_criu_bin:
@@ -70,51 +92,7 @@ amber_criu_dump:
     leaq  amber_criu_pid_str(%rip), %rsi
     call  mem_u64_to_dec
 
-    # Build argv: criu dump -t <pid> -D <img_dir> -W <state_dir> -L /dev/null -j -l --tcp-established --ext-unix-sk -o dump.log [--unprivileged]
-    leaq  amber_criu_argv(%rip), %r8
-    leaq  amber_criu_bin(%rip), %rax
-    movq  %rax, 0(%r8)
-    leaq  amber_arg_dump(%rip), %rax
-    movq  %rax, 8(%r8)
-    leaq  amber_arg_t(%rip), %rax
-    movq  %rax, 16(%r8)
-    leaq  amber_criu_pid_str(%rip), %rax
-    movq  %rax, 24(%r8)
-    leaq  amber_arg_D(%rip), %rax
-    movq  %rax, 32(%r8)
-    leaq  amber_img_dir(%rip), %rax
-    movq  %rax, 40(%r8)
-    leaq  amber_arg_W(%rip), %rax
-    movq  %rax, 48(%r8)
-    leaq  amber_state_dir(%rip), %rax
-    movq  %rax, 56(%r8)
-    leaq  amber_arg_L(%rip), %rax
-    movq  %rax, 64(%r8)
-    leaq  amber_plugins_dir(%rip), %rax
-    movq  %rax, 72(%r8)
-    leaq  amber_arg_j(%rip), %rax
-    movq  %rax, 80(%r8)
-    leaq  amber_arg_l(%rip), %rax
-    movq  %rax, 88(%r8)
-    leaq  amber_arg_tcp(%rip), %rax
-    movq  %rax, 96(%r8)
-    leaq  amber_arg_ext_unix(%rip), %rax
-    movq  %rax, 104(%r8)
-    leaq  amber_arg_o(%rip), %rax
-    movq  %rax, 112(%r8)
-    leaq  amber_arg_dump_log(%rip), %rax
-    movq  %rax, 120(%r8)
-
-    linux_syscall0 $LINUX_GETEUID
-    testq %rax, %rax
-    jz    1f
-    leaq  amber_arg_unpriv(%rip), %rax
-    movq  %rax, 128(%r8)
-    movq  $0, 136(%r8)
-    jmp   2f
-1:
-    movq  $0, 128(%r8)
-2:
+    amber_criu_args criu_bin, arg_dump, arg_t, criu_pid_str, arg_D, img_dir, arg_W, state_dir, arg_L, plugins_dir, arg_j, arg_l, arg_tcp, arg_ext_unix, arg_o, arg_dump_log
     leaq  amber_criu_bin(%rip), %rdi
     leaq  amber_criu_argv(%rip), %rsi
     movq  %r13, %rdx
@@ -145,88 +123,14 @@ amber_criu_restore:
     # Remove stale child.pid
     amber_unlink amber_child_pid_path
 
-    # Build argv: criu restore -D <img_dir> -W <state_dir> -L /dev/null -j -l -d --pidfile <child.pid> --tcp-established --ext-unix-sk -o restore.log [--unprivileged]
-    leaq  amber_criu_argv(%rip), %r8
-    leaq  amber_criu_bin(%rip), %rax
-    movq  %rax, 0(%r8)
-    leaq  amber_arg_restore(%rip), %rax
-    movq  %rax, 8(%r8)
-    leaq  amber_arg_D(%rip), %rax
-    movq  %rax, 16(%r8)
-    leaq  amber_img_dir(%rip), %rax
-    movq  %rax, 24(%r8)
-    leaq  amber_arg_W(%rip), %rax
-    movq  %rax, 32(%r8)
-    leaq  amber_state_dir(%rip), %rax
-    movq  %rax, 40(%r8)
-    leaq  amber_arg_L(%rip), %rax
-    movq  %rax, 48(%r8)
-    leaq  amber_plugins_dir(%rip), %rax
-    movq  %rax, 56(%r8)
-    leaq  amber_arg_j(%rip), %rax
-    movq  %rax, 64(%r8)
-    leaq  amber_arg_l(%rip), %rax
-    movq  %rax, 72(%r8)
-    leaq  amber_arg_d(%rip), %rax
-    movq  %rax, 80(%r8)
-    leaq  amber_arg_pidfile(%rip), %rax
-    movq  %rax, 88(%r8)
-    leaq  amber_child_pid_path(%rip), %rax
-    movq  %rax, 96(%r8)
-    leaq  amber_arg_tcp(%rip), %rax
-    movq  %rax, 104(%r8)
-    leaq  amber_arg_ext_unix(%rip), %rax
-    movq  %rax, 112(%r8)
-    leaq  amber_arg_o(%rip), %rax
-    movq  %rax, 120(%r8)
-    leaq  amber_arg_restore_log(%rip), %rax
-    movq  %rax, 128(%r8)
-
-    linux_syscall0 $LINUX_GETEUID
-    testq %rax, %rax
-    jz    1f
-    leaq  amber_arg_unpriv(%rip), %rax
-    movq  %rax, 136(%r8)
-    movq  $0, 144(%r8)
-    jmp   2f
-1:
-    movq  $0, 136(%r8)
-2:
+    amber_criu_args criu_bin, arg_restore, arg_D, img_dir, arg_W, state_dir, arg_L, plugins_dir, arg_j, arg_l, arg_d, arg_pidfile, child_pid_path, arg_tcp, arg_ext_unix, arg_o, arg_restore_log
     linux_syscall0 $LINUX_FORK
     testq %rax, %rax
     jl    9f
     jnz   5f
 
     # --- Helper child: attach to slave_fd as controlling tty, execve criu restore ---
-    # Unblock all signals
-    movq  $0, (%rsp)
-    movq  $AMBER_SYS_RT_SIGPROCMASK, %rax
-    movq  $AMBER_SIG_SETMASK, %rdi
-    movq  %rsp, %rsi
-    xorq  %rdx, %rdx
-    movq  $8, %r10
-    syscall
-
-    # New session + controlling tty
-    linux_syscall0 $AMBER_SYS_SETSID
-    movq  $LINUX_IOCTL, %rax
-    movq  %r12, %rdi
-    movq  $AMBER_TIOCSCTTY, %rsi
-    xorq  %rdx, %rdx
-    syscall
-
-    # dup2 slave_fd -> 0, 1, 2
-    linux_syscall2 $LINUX_DUP2, %r12, $0
-    linux_syscall2 $LINUX_DUP2, %r12, $1
-    linux_syscall2 $LINUX_DUP2, %r12, $2
-
-    # Close extra fds
-    cmpq  $2, %r12
-    jle   3f
-    linux_syscall1 $LINUX_CLOSE, %r12
-3:
-    linux_syscall1 $LINUX_CLOSE, %r13
-    linux_syscall1 $LINUX_CLOSE, %r14
+    amber_child_tty %r12, %r13, %r14
 
     movq  $LINUX_EXECVE, %rax
     leaq  amber_criu_bin(%rip), %rdi

@@ -342,34 +342,7 @@ amber_spawn_shell:
     jnz   9f
 
     # --- Child process ---
-    # Unblock all signals
-    movq  $0, (%rsp)
-    movq  $AMBER_SYS_RT_SIGPROCMASK, %rax
-    movq  $AMBER_SIG_SETMASK, %rdi
-    movq  %rsp, %rsi
-    xorq  %rdx, %rdx
-    movq  $8, %r10
-    syscall
-
-    # New session + controlling tty on slave_fd
-    linux_syscall0 $AMBER_SYS_SETSID
-    movq  $LINUX_IOCTL, %rax
-    movq  %r12, %rdi
-    movq  $AMBER_TIOCSCTTY, %rsi
-    xorq  %rdx, %rdx
-    syscall
-
-    # dup2 slave_fd -> 0, 1, 2
-    linux_syscall2 $LINUX_DUP2, %r12, $0
-    linux_syscall2 $LINUX_DUP2, %r12, $1
-    linux_syscall2 $LINUX_DUP2, %r12, $2
-
-    cmpq  $2, %r12
-    jle   3f
-    linux_syscall1 $LINUX_CLOSE, %r12
-3:
-    linux_syscall1 $LINUX_CLOSE, %r13
-    linux_syscall1 $LINUX_CLOSE, %r14
+    amber_child_tty %r12, %r13, %r14
 
     # Set NO_NEW_PRIVS so cap-elevated TUIs (e.g. btop) drop file caps and stay dumpable,
     # and so we can install the io_uring seccomp filter below.
