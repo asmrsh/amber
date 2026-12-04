@@ -78,32 +78,8 @@ amber_dents_buf:
 # rdi = envp (char **), rsi = prefix ("KEY=") -> rax = value ptr or 0
 .gas_comdat amber_getenv
 .globl amber_getenv
-amber_getenv:
-    gas_push r12, r13, r14
-    movq  %rdi, %r12
-    movq  %rsi, %r13
-    movq  %r13, %rdi
-    call  mem_strlen
-    movq  %rax, %r14
-1:
-    movq  (%r12), %rdi
-    testq %rdi, %rdi
-    jz    2f
-    movq  %r13, %rsi
-    call  mem_starts_with
-    testq %rax, %rax
-    jnz   3f
-    addq  $8, %r12
-    jmp   1b
-3:
-    movq  (%r12), %rax
-    addq  %r14, %rax
-    jmp   4f
-2:
-    xorq  %rax, %rax
-4:
-    gas_pop r14, r13, r12
-    ret
+amber_getenv: # asmr-api: in: rdi, rsi | clobber: rax, rcx, rdx, rsi, rdi, r8, r9, r10, r11 | ret: rax
+    jmp   clasm_getenv
 
 # rdi = path -> ensures directory and parents exist (mkdir -p)
 .gas_comdat amber_mkdir_p
@@ -137,14 +113,33 @@ amber_mkdir_p:
     gas_pop r13, r12
     ret
 
-# Copy the state directory and add the fixed suffix for this path.
+# Continue from the terminator returned by mem_strcpy.
+.macro amber_append_suffix suffix
+    movq  %rax, %rdi
+    leaq  amber_suffix_\suffix(%rip), %rsi
+    call  mem_strcpy
+.endm
+
 .macro amber_state_path destination, suffix
-    leaq  \destination(%rip), %rdi
+    leaq  amber_\destination(%rip), %rdi
     leaq  amber_state_dir(%rip), %rsi
     call  mem_strcpy
-    leaq  \destination(%rip), %rdi
-    leaq  \suffix(%rip), %rsi
-    call  mem_strcat
+    amber_append_suffix \suffix
+.endm
+
+# Read a nonempty path prefix from envp in %r12.
+.macro amber_state_from_env name, suffix, missing
+    movq  %r12, %rdi
+    leaq  amber_env_\name(%rip), %rsi
+    call  amber_getenv
+    testq %rax, %rax
+    jz    \missing
+    cmpb  $0, (%rax)
+    je    \missing
+    leaq  amber_state_dir(%rip), %rdi
+    movq  %rax, %rsi
+    call  mem_strcpy
+    amber_append_suffix \suffix
 .endm
 
 # rdi = envp -> populates amber_*_path globals and creates state & img dirs
@@ -153,38 +148,10 @@ amber_mkdir_p:
 amber_init_paths:
     pushq %r12
     movq  %rdi, %r12
-
-    # Try XDG_STATE_HOME
-    movq  %r12, %rdi
-    leaq  amber_env_xdg_state(%rip), %rsi
-    call  amber_getenv
-    testq %rax, %rax
-    jz    1f
-    cmpb  $0, (%rax)
-    je    1f
-    leaq  amber_state_dir(%rip), %rdi
-    movq  %rax, %rsi
-    call  mem_strcpy
-    leaq  amber_state_dir(%rip), %rdi
-    leaq  amber_suffix_amber(%rip), %rsi
-    call  mem_strcat
+    amber_state_from_env xdg_state, amber, 1f
     jmp   3f
-
 1:
-    # Try HOME
-    movq  %r12, %rdi
-    leaq  amber_env_home(%rip), %rsi
-    call  amber_getenv
-    testq %rax, %rax
-    jz    2f
-    cmpb  $0, (%rax)
-    je    2f
-    leaq  amber_state_dir(%rip), %rdi
-    movq  %rax, %rsi
-    call  mem_strcpy
-    leaq  amber_state_dir(%rip), %rdi
-    leaq  amber_suffix_local_state(%rip), %rsi
-    call  mem_strcat
+    amber_state_from_env home, local_state, 2f
     jmp   3f
 
 2:
@@ -194,13 +161,13 @@ amber_init_paths:
 
 3:
     # Build derived paths
-    amber_state_path amber_img_dir, amber_suffix_img
-    amber_state_path amber_plugins_dir, amber_suffix_plugins
-    amber_state_path amber_frozen_path, amber_suffix_frozen
-    amber_state_path amber_pid_path, amber_suffix_amber_pid
-    amber_state_path amber_child_pid_path, amber_suffix_child_pid
-    amber_state_path amber_dump_log_path, amber_suffix_dump_log
-    amber_state_path amber_restore_log_path, amber_suffix_restore_log
+    amber_state_path img_dir, img
+    amber_state_path plugins_dir, plugins
+    amber_state_path frozen_path, frozen
+    amber_state_path pid_path, amber_pid
+    amber_state_path child_pid_path, child_pid
+    amber_state_path dump_log_path, dump_log
+    amber_state_path restore_log_path, restore_log
 
     # Ensure state_dir, img_dir, and empty plugins_dir exist
     leaq  amber_img_dir(%rip), %rdi
