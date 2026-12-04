@@ -30,4 +30,5 @@ description = "Single-slot terminal hibernation capsule in pure x86_64 assembly 
     "LINUX_MKDIR", "LINUX_OPEN", "LINUX_POLL",
     "LINUX_READ", "LINUX_UNLINK", "LINUX_UNLINKAT",
     "LINUX_WAIT4", "LINUX_WRITE",
+    "linux_syscall0", "linux_syscall1", "linux_syscall2", "linux_syscall3",
 ]

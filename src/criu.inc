@@ -107,8 +107,7 @@ amber_criu_dump:
     leaq  amber_arg_dump_log(%rip), %rax
     movq  %rax, 120(%r8)
 
-    movq  $LINUX_GETEUID, %rax
-    syscall
+    linux_syscall0 $LINUX_GETEUID
     testq %rax, %rax
     jz    1f
     leaq  amber_arg_unpriv(%rip), %rax
@@ -187,8 +186,7 @@ amber_criu_restore:
     leaq  amber_arg_restore_log(%rip), %rax
     movq  %rax, 128(%r8)
 
-    movq  $LINUX_GETEUID, %rax
-    syscall
+    linux_syscall0 $LINUX_GETEUID
     testq %rax, %rax
     jz    1f
     leaq  amber_arg_unpriv(%rip), %rax
@@ -198,8 +196,7 @@ amber_criu_restore:
 1:
     movq  $0, 136(%r8)
 2:
-    movq  $LINUX_FORK, %rax
-    syscall
+    linux_syscall0 $LINUX_FORK
     cmpq  $0, %rax
     jl    9f
     jnz   5f
@@ -215,8 +212,7 @@ amber_criu_restore:
     syscall
 
     # New session + controlling tty
-    movq  $AMBER_SYS_SETSID, %rax
-    syscall
+    linux_syscall0 $AMBER_SYS_SETSID
     movq  $LINUX_IOCTL, %rax
     movq  %r12, %rdi
     movq  $AMBER_TIOCSCTTY, %rsi
@@ -228,28 +224,16 @@ amber_criu_restore:
     movq  %r12, %rdi
     movq  $0, %rsi
     syscall
-    movq  $LINUX_DUP2, %rax
-    movq  %r12, %rdi
-    movq  $1, %rsi
-    syscall
-    movq  $LINUX_DUP2, %rax
-    movq  %r12, %rdi
-    movq  $2, %rsi
-    syscall
+    linux_syscall2 $LINUX_DUP2, %r12, $1
+    linux_syscall2 $LINUX_DUP2, %r12, $2
 
     # Close extra fds
     cmpq  $2, %r12
     jle   3f
-    movq  $LINUX_CLOSE, %rax
-    movq  %r12, %rdi
-    syscall
+    linux_syscall1 $LINUX_CLOSE, %r12
 3:
-    movq  $LINUX_CLOSE, %rax
-    movq  %r13, %rdi
-    syscall
-    movq  $LINUX_CLOSE, %rax
-    movq  %r14, %rdi
-    syscall
+    linux_syscall1 $LINUX_CLOSE, %r13
+    linux_syscall1 $LINUX_CLOSE, %r14
 
     movq  $LINUX_EXECVE, %rax
     leaq  amber_criu_bin(%rip), %rdi
@@ -257,9 +241,7 @@ amber_criu_restore:
     movq  %r15, %rdx
     syscall
 
-    movq  $LINUX_EXIT, %rax
-    movq  $127, %rdi
-    syscall
+    linux_syscall1 $LINUX_EXIT, $127
 
 5:
     # Parent: wait4(helper_pid, &status, 0, NULL)
@@ -268,8 +250,7 @@ amber_criu_restore:
     movq  %rsp, %rsi
     xorq  %rdx, %rdx
     xorq  %r10, %r10
-    movq  $LINUX_WAIT4, %rax
-    syscall
+    linux_syscall0 $LINUX_WAIT4
     movl  (%rsp), %eax
     testl $0x7f, %eax
     jnz   9f

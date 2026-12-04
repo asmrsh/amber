@@ -235,17 +235,13 @@ amber_cmd_freeze_fn:
     leaq  amber_child_pid_path(%rip), %rdi
     call  amber_read_pid
     movq  %rax, %r13
-    movq  $LINUX_GETPID, %rax
-    syscall
+    linux_syscall0 $LINUX_GETPID
     movq  %rax, %rdi
     movq  %r13, %rsi
     call  amber_is_descendant
     movq  %rax, %r13
 
-    movq  $LINUX_KILL, %rax
-    movq  %r12, %rdi
-    movq  $AMBER_SIGUSR1, %rsi
-    syscall
+    linux_syscall2 $LINUX_KILL, %r12, $AMBER_SIGUSR1
 
     # Inside the session: exit immediately so CRIU does not dump /usr/bin/amber
     testq %r13, %r13
@@ -332,8 +328,7 @@ amber_spawn_shell:
 2:
     movq  %rax, %r15
 
-    movq  $LINUX_FORK, %rax
-    syscall
+    linux_syscall0 $LINUX_FORK
     cmpq  $0, %rax
     jl    9f
     jnz   9f
@@ -349,8 +344,7 @@ amber_spawn_shell:
     syscall
 
     # New session + controlling tty on slave_fd
-    movq  $AMBER_SYS_SETSID, %rax
-    syscall
+    linux_syscall0 $AMBER_SYS_SETSID
     movq  $LINUX_IOCTL, %rax
     movq  %r12, %rdi
     movq  $AMBER_TIOCSCTTY, %rsi
@@ -362,27 +356,15 @@ amber_spawn_shell:
     movq  %r12, %rdi
     movq  $0, %rsi
     syscall
-    movq  $LINUX_DUP2, %rax
-    movq  %r12, %rdi
-    movq  $1, %rsi
-    syscall
-    movq  $LINUX_DUP2, %rax
-    movq  %r12, %rdi
-    movq  $2, %rsi
-    syscall
+    linux_syscall2 $LINUX_DUP2, %r12, $1
+    linux_syscall2 $LINUX_DUP2, %r12, $2
 
     cmpq  $2, %r12
     jle   3f
-    movq  $LINUX_CLOSE, %rax
-    movq  %r12, %rdi
-    syscall
+    linux_syscall1 $LINUX_CLOSE, %r12
 3:
-    movq  $LINUX_CLOSE, %rax
-    movq  %r13, %rdi
-    syscall
-    movq  $LINUX_CLOSE, %rax
-    movq  %r14, %rdi
-    syscall
+    linux_syscall1 $LINUX_CLOSE, %r13
+    linux_syscall1 $LINUX_CLOSE, %r14
 
     # Set NO_NEW_PRIVS so cap-elevated TUIs (e.g. btop) drop file caps and stay dumpable,
     # and so we can install the io_uring seccomp filter below.
@@ -415,9 +397,7 @@ amber_spawn_shell:
     movq  amber_envp(%rip), %rdx
     syscall
 
-    movq  $LINUX_EXIT, %rax
-    movq  $127, %rdi
-    syscall
+    linux_syscall1 $LINUX_EXIT, $127
 
 9:
     addq  $24, %rsp
@@ -442,8 +422,7 @@ amber_run:
 
 1:
     # Record supervisor PID
-    movq  $LINUX_GETPID, %rax
-    syscall
+    linux_syscall0 $LINUX_GETPID
     leaq  amber_pid_path(%rip), %rdi
     movq  %rax, %rsi
     call  amber_write_pid
@@ -501,9 +480,7 @@ amber_run:
     movq  %rax, %r15
 
     # Parent no longer needs slave_fd
-    movq  $LINUX_CLOSE, %rax
-    movq  %r13, %rdi
-    syscall
+    linux_syscall1 $LINUX_CLOSE, %r13
 
     cmpq  $0, %r15
     jg    .Lthaw_ok
@@ -532,9 +509,7 @@ amber_run:
     call  amber_spawn_shell
     movq  %rax, %r15
 
-    movq  $LINUX_CLOSE, %rax
-    movq  %r13, %rdi
-    syscall
+    linux_syscall1 $LINUX_CLOSE, %r13
 
     cmpq  $0, %r15
     jg    .Lenter_loop
@@ -576,10 +551,7 @@ amber_run:
     je    .Ldo_poll
     movq  $80, %rdx
 .Ldo_poll:
-    movq  $LINUX_POLL, %rax
-    movq  %rsp, %rdi
-    movq  $3, %rsi
-    syscall
+    linux_syscall2 $LINUX_POLL, %rsp, $3
     cmpq  $0, %rax
     jg    .Lcheck_pty
     je    .Lpoll_timeout
@@ -754,12 +726,8 @@ amber_run:
 
 .Lcleanup_exit:
     call  amber_term_reset_screen
-    movq  $LINUX_CLOSE, %rax
-    movq  %r12, %rdi
-    syscall
-    movq  $LINUX_CLOSE, %rax
-    movq  %r14, %rdi
-    syscall
+    linux_syscall1 $LINUX_CLOSE, %r12
+    linux_syscall1 $LINUX_CLOSE, %r14
     movq  $LINUX_UNLINK, %rax
     leaq  amber_pid_path(%rip), %rdi
     syscall
@@ -791,9 +759,7 @@ amber_print_log_hint:
     movq  $4095, %rdx
     syscall
     pushq %rax
-    movq  $LINUX_CLOSE, %rax
-    movq  %r12, %rdi
-    syscall
+    linux_syscall1 $LINUX_CLOSE, %r12
     popq  %rax
     cmpq  $0, %rax
     jle   3f

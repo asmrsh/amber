@@ -117,22 +117,26 @@ amber_mkdir_p:
     cmpl  $'/', %eax
     jne   3f
     movb  $0, (%r13)
-    movq  $LINUX_MKDIR, %rax
-    movq  %r12, %rdi
-    movq  $0700, %rsi
-    syscall
+    linux_syscall2 $LINUX_MKDIR, %r12, $0700
     movb  $'/', (%r13)
 3:
     incq  %r13
     jmp   1b
 2:
-    movq  $LINUX_MKDIR, %rax
-    movq  %r12, %rdi
-    movq  $0700, %rsi
-    syscall
+    linux_syscall2 $LINUX_MKDIR, %r12, $0700
     addq  $AMBER_PATH_MAX, %rsp
     gas_pop r13, r12
     ret
+
+# Copy the state directory and add the fixed suffix for this path.
+.macro amber_state_path destination, suffix
+    leaq  \destination(%rip), %rdi
+    leaq  amber_state_dir(%rip), %rsi
+    call  mem_strcpy
+    leaq  \destination(%rip), %rdi
+    leaq  \suffix(%rip), %rsi
+    call  mem_strcat
+.endm
 
 # rdi = envp -> populates amber_*_path globals and creates state & img dirs
 .gas_comdat amber_init_paths
@@ -181,54 +185,13 @@ amber_init_paths:
 
 3:
     # Build derived paths
-    leaq  amber_img_dir(%rip), %rdi
-    leaq  amber_state_dir(%rip), %rsi
-    call  mem_strcpy
-    leaq  amber_img_dir(%rip), %rdi
-    leaq  amber_suffix_img(%rip), %rsi
-    call  mem_strcat
-
-    leaq  amber_plugins_dir(%rip), %rdi
-    leaq  amber_state_dir(%rip), %rsi
-    call  mem_strcpy
-    leaq  amber_plugins_dir(%rip), %rdi
-    leaq  amber_suffix_plugins(%rip), %rsi
-    call  mem_strcat
-
-    leaq  amber_frozen_path(%rip), %rdi
-    leaq  amber_state_dir(%rip), %rsi
-    call  mem_strcpy
-    leaq  amber_frozen_path(%rip), %rdi
-    leaq  amber_suffix_frozen(%rip), %rsi
-    call  mem_strcat
-
-    leaq  amber_pid_path(%rip), %rdi
-    leaq  amber_state_dir(%rip), %rsi
-    call  mem_strcpy
-    leaq  amber_pid_path(%rip), %rdi
-    leaq  amber_suffix_amber_pid(%rip), %rsi
-    call  mem_strcat
-
-    leaq  amber_child_pid_path(%rip), %rdi
-    leaq  amber_state_dir(%rip), %rsi
-    call  mem_strcpy
-    leaq  amber_child_pid_path(%rip), %rdi
-    leaq  amber_suffix_child_pid(%rip), %rsi
-    call  mem_strcat
-
-    leaq  amber_dump_log_path(%rip), %rdi
-    leaq  amber_state_dir(%rip), %rsi
-    call  mem_strcpy
-    leaq  amber_dump_log_path(%rip), %rdi
-    leaq  amber_suffix_dump_log(%rip), %rsi
-    call  mem_strcat
-
-    leaq  amber_restore_log_path(%rip), %rdi
-    leaq  amber_state_dir(%rip), %rsi
-    call  mem_strcpy
-    leaq  amber_restore_log_path(%rip), %rdi
-    leaq  amber_suffix_restore_log(%rip), %rsi
-    call  mem_strcat
+    amber_state_path amber_img_dir, amber_suffix_img
+    amber_state_path amber_plugins_dir, amber_suffix_plugins
+    amber_state_path amber_frozen_path, amber_suffix_frozen
+    amber_state_path amber_pid_path, amber_suffix_amber_pid
+    amber_state_path amber_child_pid_path, amber_suffix_child_pid
+    amber_state_path amber_dump_log_path, amber_suffix_dump_log
+    amber_state_path amber_restore_log_path, amber_suffix_restore_log
 
     # Ensure state_dir, img_dir, and empty plugins_dir exist
     leaq  amber_img_dir(%rip), %rdi
@@ -297,9 +260,7 @@ amber_write_pid:
     movq  %rsp, %rsi
     movq  %r13, %rdx
     call  std_write_all
-    movq  $LINUX_CLOSE, %rax
-    movq  %r12, %rdi
-    syscall
+    linux_syscall1 $LINUX_CLOSE, %r12
     xorq  %rax, %rax
 2:
     addq  $32, %rsp
@@ -319,15 +280,9 @@ amber_read_pid:
     cmpq  $0, %rax
     jl    2f
     movq  %rax, %r12
-    movq  $LINUX_READ, %rax
-    movq  %r12, %rdi
-    movq  %rsp, %rsi
-    movq  $31, %rdx
-    syscall
+    linux_syscall3 $LINUX_READ, %r12, %rsp, $31
     pushq %rax
-    movq  $LINUX_CLOSE, %rax
-    movq  %r12, %rdi
-    syscall
+    linux_syscall1 $LINUX_CLOSE, %r12
     popq  %rax
     cmpq  $0, %rax
     jle   2f
@@ -396,9 +351,7 @@ amber_clean_dir:
     jmp   2b
 
 4:
-    movq  $LINUX_CLOSE, %rax
-    movq  %r12, %rdi
-    syscall
+    linux_syscall1 $LINUX_CLOSE, %r12
 
 5:
     gas_pop r15, r14, r13, r12
@@ -439,9 +392,7 @@ amber_get_ppid:
     syscall
     movq  %rax, %r12
 
-    movq  $LINUX_CLOSE, %rax
-    movq  %r13, %rdi
-    syscall
+    linux_syscall1 $LINUX_CLOSE, %r13
 
     cmpq  $0, %r12
     jle   .Lppid_fail
