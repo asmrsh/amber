@@ -73,9 +73,10 @@ amber_criu_pid_str:
 amber_criu_argv:
     .skip 192
 
+.globl amber_criu_dump, amber_criu_restore
+
 # rdi = child_pid, rsi = envp -> rax = 0 on success, non-zero on failure
 .gas_comdat amber_criu_dump
-.globl amber_criu_dump
 amber_criu_dump:
     gas_push r12, r13
     movq  %rdi, %r12
@@ -110,7 +111,6 @@ amber_criu_dump:
 
 # rdi = slave_fd, rsi = master_fd, rdx = sig_fd, rcx = envp -> rax = restored child_pid (>0) or -1
 .gas_comdat amber_criu_restore
-.globl amber_criu_restore
 amber_criu_restore:
     gas_push r12, r13, r14, r15
     subq  $24, %rsp

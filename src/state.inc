@@ -75,15 +75,16 @@ amber_restore_log_path:
 amber_dents_buf:
     .skip 8192
 
+.globl amber_getenv, amber_mkdir_p, amber_init_paths, amber_file_exists, amber_touch_file
+.globl amber_write_pid, amber_read_pid, amber_clean_dir, amber_get_ppid, amber_is_descendant
+
 # rdi = envp (char **), rsi = prefix ("KEY=") -> rax = value ptr or 0
 .gas_comdat amber_getenv
-.globl amber_getenv
 amber_getenv: # asmr-api: in: rdi, rsi | clobber: rax, rcx, rdx, rsi, rdi, r8, r9, r10, r11 | ret: rax
     jmp   clasm_getenv
 
 # rdi = path -> ensures directory and parents exist (mkdir -p)
 .gas_comdat amber_mkdir_p
-.globl amber_mkdir_p
 amber_mkdir_p:
     gas_push r12, r13
     subq  $AMBER_PATH_MAX, %rsp
@@ -144,7 +145,6 @@ amber_mkdir_p:
 
 # rdi = envp -> populates amber_*_path globals and creates state & img dirs
 .gas_comdat amber_init_paths
-.globl amber_init_paths
 amber_init_paths:
     gas_push r12
     movq  %rdi, %r12
@@ -180,7 +180,6 @@ amber_init_paths:
 
 # rdi = path -> rax = 1 if exists (access F_OK == 0), else 0
 .gas_comdat amber_file_exists
-.globl amber_file_exists
 amber_file_exists:
     movq  $LINUX_ACCESS, %rax
     xorq  %rsi, %rsi
@@ -195,7 +194,6 @@ amber_file_exists:
 
 # rdi = path -> creates/truncates empty marker file; rax = 0 on ok, <0 on err
 .gas_comdat amber_touch_file
-.globl amber_touch_file
 amber_touch_file:
     movq  $LINUX_OPEN, %rax
     movq  $(LINUX_O_WRONLY | LINUX_O_CREAT | LINUX_O_TRUNC), %rsi
@@ -211,7 +209,6 @@ amber_touch_file:
 
 # rdi = path, rsi = u64 pid -> writes decimal pid\n to file; rax = 0 on ok
 .gas_comdat amber_write_pid
-.globl amber_write_pid
 amber_write_pid:
     gas_push r12, r13
     subq  $32, %rsp
@@ -240,7 +237,6 @@ amber_write_pid:
 
 # rdi = path -> rax = parsed pid (>0) or 0 on error/missing
 .gas_comdat amber_read_pid
-.globl amber_read_pid
 amber_read_pid:
     gas_push r12
     subq  $32, %rsp
@@ -270,7 +266,6 @@ amber_read_pid:
 
 # rdi = dir_path -> unlinks all regular files inside dir_path (skips "." and "..")
 .gas_comdat amber_clean_dir
-.globl amber_clean_dir
 amber_clean_dir:
     gas_push r12, r13, r14, r15
 
@@ -330,7 +325,6 @@ amber_clean_dir:
 
 # rdi = pid -> rax = ppid (>0) or 0 on error
 .gas_comdat amber_get_ppid
-.globl amber_get_ppid
 amber_get_ppid:
     gas_push r12, r13
     subq  $328, %rsp
@@ -395,7 +389,6 @@ amber_get_ppid:
 
 # rdi = pid, rsi = ancestor_pid -> rax = 1 if pid == ancestor_pid or descends from it, else 0
 .gas_comdat amber_is_descendant
-.globl amber_is_descendant
 amber_is_descendant:
     gas_push r12, r13, r14
     testq %rdi, %rdi

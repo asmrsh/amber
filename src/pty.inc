@@ -65,9 +65,11 @@ amber_jiggle_pending:
 amber_pts_path:
     .skip 64
 
+.globl amber_pty_open, amber_term_enter_raw, amber_term_reset_screen, amber_term_restore
+.globl amber_pty_sync_winsize, amber_pty_jiggle_winsize
+
 # Allocates a PTY pair -> rax = master_fd (or <0 on err), rdx = slave_fd
 .gas_comdat amber_pty_open
-.globl amber_pty_open
 amber_pty_open:
     gas_push r12, r13
     subq  $16, %rsp
@@ -131,7 +133,6 @@ amber_pty_open:
 
 # Saves host stdin termios and switches stdin to raw mode if it is a TTY
 .gas_comdat amber_term_enter_raw
-.globl amber_term_enter_raw
 amber_term_enter_raw:
     leaq  amber_orig_termios(%rip), %rdx
     linux_syscall2 $LINUX_IOCTL, $LINUX_STDIN, $AMBER_TCGETS
@@ -164,7 +165,6 @@ amber_term_enter_raw:
 
 # Resets TUI terminal modes (alt-screen, cursor, mouse, bracketed paste, SGR) on exit
 .gas_comdat amber_term_reset_screen
-.globl amber_term_reset_screen
 amber_term_reset_screen:
     cmpq  $0, amber_had_tty(%rip)
     je    1f
@@ -175,7 +175,6 @@ amber_term_reset_screen:
 
 # Restores original host termios if raw mode was entered
 .gas_comdat amber_term_restore
-.globl amber_term_restore
 amber_term_restore:
     cmpq  $0, amber_is_tty(%rip)
     je    1f
@@ -196,7 +195,6 @@ amber_term_restore:
 
 # rdi = master_fd -> copies host stdin winsize to PTY master
 .gas_comdat amber_pty_sync_winsize
-.globl amber_pty_sync_winsize
 amber_pty_sync_winsize:
     gas_push r12
     subq  $16, %rsp
@@ -212,7 +210,6 @@ amber_pty_sync_winsize:
 
 # rdi = master_fd -> sets PTY winsize to (rows, cols - 1) to force diff-based TUIs to full-redraw
 .gas_comdat amber_pty_jiggle_winsize
-.globl amber_pty_jiggle_winsize
 amber_pty_jiggle_winsize:
     gas_push r12
     subq  $16, %rsp
