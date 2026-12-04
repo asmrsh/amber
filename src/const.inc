@@ -3,6 +3,8 @@
 .ifndef AMBER_CONST_INC
 .equ AMBER_CONST_INC, 1
 .include "gas-macros/equ.inc"
+.include "linux/syscall.inc"
+.include "linux/fcntl.inc"
 
 # Extra syscalls not in linux/syscall.inc
 gas_equ AMBER_, "SYS_RT_SIGPROCMASK, 14", "SYS_NANOSLEEP, 35", "SYS_SETSID, 112", "SYS_PRCTL, 157"

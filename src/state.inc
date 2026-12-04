@@ -5,9 +5,6 @@
 .include "gas-macros/stack.inc"
 .include "gas-macros/elf.inc"
 
-.include "std/syscall.inc"
-.include "std/io.inc"
-.include "mem/mem.inc"
 .include "src/const.inc"
 
 .section .rodata

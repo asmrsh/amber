@@ -1,7 +1,4 @@
 .include "gas-macros/stack.inc"
-.include "std/syscall.inc"
-.include "std/io.inc"
-.include "mem/mem.inc"
 .include "src/const.inc"
 .include "src/state.inc"
 .include "src/pty.inc"
@@ -108,6 +105,15 @@ _start:
     movq  $LINUX_EXIT_GROUP, %rax
     syscall
 
+# Match the command in %r12 and branch to its handler.
+.macro amber_jump_cmd command, handler
+    movq  %r12, %rdi
+    leaq  \command(%rip), %rsi
+    call  mem_streq
+    testq %rax, %rax
+    jnz   \handler
+.endm
+
 # rdi = argc, rsi = argv, rdx = envp -> rax = exit code
 .globl amber_main
 amber_main:
@@ -124,47 +130,13 @@ amber_main:
 
     movq  8(%r13), %r12
 
-    movq  %r12, %rdi
-    leaq  amber_cmd_h(%rip), %rsi
-    call  mem_streq
-    testq %rax, %rax
-    jnz   .Ldo_help
-
-    movq  %r12, %rdi
-    leaq  amber_cmd_help(%rip), %rsi
-    call  mem_streq
-    testq %rax, %rax
-    jnz   .Ldo_help
-
-    movq  %r12, %rdi
-    leaq  amber_cmd_v(%rip), %rsi
-    call  mem_streq
-    testq %rax, %rax
-    jnz   .Ldo_version
-
-    movq  %r12, %rdi
-    leaq  amber_cmd_version(%rip), %rsi
-    call  mem_streq
-    testq %rax, %rax
-    jnz   .Ldo_version
-
-    movq  %r12, %rdi
-    leaq  amber_cmd_status(%rip), %rsi
-    call  mem_streq
-    testq %rax, %rax
-    jnz   .Ldo_status
-
-    movq  %r12, %rdi
-    leaq  amber_cmd_freeze(%rip), %rsi
-    call  mem_streq
-    testq %rax, %rax
-    jnz   .Ldo_freeze_cmd
-
-    movq  %r12, %rdi
-    leaq  amber_cmd_clean(%rip), %rsi
-    call  mem_streq
-    testq %rax, %rax
-    jnz   .Ldo_clean
+    amber_jump_cmd amber_cmd_h, .Ldo_help
+    amber_jump_cmd amber_cmd_help, .Ldo_help
+    amber_jump_cmd amber_cmd_v, .Ldo_version
+    amber_jump_cmd amber_cmd_version, .Ldo_version
+    amber_jump_cmd amber_cmd_status, .Ldo_status
+    amber_jump_cmd amber_cmd_freeze, .Ldo_freeze_cmd
+    amber_jump_cmd amber_cmd_clean, .Ldo_clean
 
     leaq  amber_msg_unknown(%rip), %rdi
     call  std_eprint
