@@ -146,7 +146,7 @@ amber_mkdir_p:
 .gas_comdat amber_init_paths
 .globl amber_init_paths
 amber_init_paths:
-    pushq %r12
+    gas_push r12
     movq  %rdi, %r12
     amber_state_from_env xdg_state, amber, 1f
     jmp   3f
@@ -175,7 +175,7 @@ amber_init_paths:
     leaq  amber_plugins_dir(%rip), %rdi
     call  amber_mkdir_p
 
-    popq  %r12
+    gas_pop r12
     ret
 
 # rdi = path -> rax = 1 if exists (access F_OK == 0), else 0
@@ -242,7 +242,7 @@ amber_write_pid:
 .gas_comdat amber_read_pid
 .globl amber_read_pid
 amber_read_pid:
-    pushq %r12
+    gas_push r12
     subq  $32, %rsp
     movq  $LINUX_OPEN, %rax
     xorq  %rsi, %rsi
@@ -254,7 +254,7 @@ amber_read_pid:
     linux_syscall3 $LINUX_READ, %r12, %rsp, $31
     pushq %rax
     linux_syscall1 $LINUX_CLOSE, %r12
-    popq  %rax
+    gas_pop rax
     testq %rax, %rax
     jle   2f
     movb  $0, (%rsp,%rax,1)
@@ -265,7 +265,7 @@ amber_read_pid:
     xorq  %rax, %rax
 3:
     addq  $32, %rsp
-    popq  %r12
+    gas_pop r12
     ret
 
 # rdi = dir_path -> unlinks all regular files inside dir_path (skips "." and "..")

@@ -123,7 +123,7 @@ amber_pty_open:
 8:
     pushq %rax
     linux_syscall1 $LINUX_CLOSE, %r12
-    popq  %rax
+    gas_pop rax
 9:
     addq  $16, %rsp
     gas_pop r13, r12
@@ -198,7 +198,7 @@ amber_term_restore:
 .gas_comdat amber_pty_sync_winsize
 .globl amber_pty_sync_winsize
 amber_pty_sync_winsize:
-    pushq %r12
+    gas_push r12
     subq  $16, %rsp
     movq  %rdi, %r12
 
@@ -207,14 +207,14 @@ amber_pty_sync_winsize:
     linux_syscall3 $LINUX_IOCTL, %r12, $AMBER_TIOCSWINSZ, %rsp
 1:
     addq  $16, %rsp
-    popq  %r12
+    gas_pop r12
     ret
 
 # rdi = master_fd -> sets PTY winsize to (rows, cols - 1) to force diff-based TUIs to full-redraw
 .gas_comdat amber_pty_jiggle_winsize
 .globl amber_pty_jiggle_winsize
 amber_pty_jiggle_winsize:
-    pushq %r12
+    gas_push r12
     subq  $16, %rsp
     movq  %rdi, %r12
 
@@ -228,7 +228,7 @@ amber_pty_jiggle_winsize:
     linux_syscall3 $LINUX_IOCTL, %r12, $AMBER_TIOCSWINSZ, %rsp
 1:
     addq  $16, %rsp
-    popq  %r12
+    gas_pop r12
     ret
 
 .purgem amber_read_winsize

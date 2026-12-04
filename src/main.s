@@ -199,7 +199,7 @@ amber_main:
 # Returns rax = running amber PID if alive, else 0
 .globl amber_get_running_pid
 amber_get_running_pid:
-    pushq %r12
+    gas_push r12
     leaq  amber_pid_path(%rip), %rdi
     call  amber_read_pid
     testq %rax, %rax
@@ -212,11 +212,11 @@ amber_get_running_pid:
     testq %rax, %rax
     jnz   1f
     movq  %r12, %rax
-    popq  %r12
+    gas_pop r12
     ret
 1:
     xorq  %rax, %rax
-    popq  %r12
+    gas_pop r12
     ret
 
 .globl amber_cmd_status_fn
@@ -680,7 +680,7 @@ amber_run:
 # rdi = log_path -> reads up to 4095 bytes of log and prints actionable hints if matched
 .globl amber_print_log_hint
 amber_print_log_hint:
-    pushq %r12
+    gas_push r12
     movq  $LINUX_OPEN, %rax
     xorq  %rsi, %rsi
     xorq  %rdx, %rdx
@@ -692,7 +692,7 @@ amber_print_log_hint:
     amber_read_buffer %r12, amber_io_buf, $4095
     pushq %rax
     linux_syscall1 $LINUX_CLOSE, %r12
-    popq  %rax
+    gas_pop rax
     testq %rax, %rax
     jle   3f
     leaq  amber_io_buf(%rip), %r8
@@ -719,5 +719,5 @@ amber_print_log_hint:
     jz    3f
     amber_cstr amber_hint_seccomp_msg, std_eprint
 3:
-    popq  %r12
+    gas_pop r12
     ret
