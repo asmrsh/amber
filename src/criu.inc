@@ -2,6 +2,7 @@
 
 .ifndef AMBER_CRIU_INC
 .equ AMBER_CRIU_INC, 1
+.include "gas-macros/stack.inc"
 .include "gas-macros/elf.inc"
 
 .include "std/syscall.inc"
@@ -57,8 +58,7 @@ amber_criu_argv:
 .gas_comdat amber_criu_dump
 .globl amber_criu_dump
 amber_criu_dump:
-    pushq %r12
-    pushq %r13
+    gas_push r12, r13
     movq  %rdi, %r12
     movq  %rsi, %r13
 
@@ -133,18 +133,14 @@ amber_criu_dump:
     call  amber_touch_file
     xorq  %rax, %rax
 3:
-    popq  %r13
-    popq  %r12
+    gas_pop r13, r12
     ret
 
 # rdi = slave_fd, rsi = master_fd, rdx = sig_fd, rcx = envp -> rax = restored child_pid (>0) or -1
 .gas_comdat amber_criu_restore
 .globl amber_criu_restore
 amber_criu_restore:
-    pushq %r12
-    pushq %r13
-    pushq %r14
-    pushq %r15
+    gas_push r12, r13, r14, r15
     subq  $24, %rsp
 
     movq  %rdi, %r12      # slave_fd
@@ -300,10 +296,7 @@ amber_criu_restore:
     movq  $-1, %rax
 10:
     addq  $24, %rsp
-    popq  %r15
-    popq  %r14
-    popq  %r13
-    popq  %r12
+    gas_pop r15, r14, r13, r12
     ret
 
 .endif

@@ -2,6 +2,7 @@
 
 .ifndef AMBER_PTY_INC
 .equ AMBER_PTY_INC, 1
+.include "gas-macros/stack.inc"
 .include "gas-macros/elf.inc"
 
 .include "std/syscall.inc"
@@ -36,8 +37,7 @@ amber_pts_path:
 .gas_comdat amber_pty_open
 .globl amber_pty_open
 amber_pty_open:
-    pushq %r12
-    pushq %r13
+    gas_push r12, r13
     subq  $16, %rsp
 
     # master_fd = open("/dev/ptmx", O_RDWR | O_NOCTTY | O_CLOEXEC)
@@ -100,8 +100,7 @@ amber_pty_open:
     popq  %rax
 9:
     addq  $16, %rsp
-    popq  %r13
-    popq  %r12
+    gas_pop r13, r12
     ret
 
 # Saves host stdin termios and switches stdin to raw mode if it is a TTY

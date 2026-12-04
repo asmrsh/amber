@@ -2,6 +2,7 @@
 
 .ifndef AMBER_STATE_INC
 .equ AMBER_STATE_INC, 1
+.include "gas-macros/stack.inc"
 .include "gas-macros/elf.inc"
 
 .include "std/syscall.inc"
@@ -72,9 +73,7 @@ amber_dents_buf:
 .gas_comdat amber_getenv
 .globl amber_getenv
 amber_getenv:
-    pushq %r12
-    pushq %r13
-    pushq %r14
+    gas_push r12, r13, r14
     movq  %rdi, %r12
     movq  %rsi, %r13
     movq  %r13, %rdi
@@ -97,17 +96,14 @@ amber_getenv:
 2:
     xorq  %rax, %rax
 4:
-    popq  %r14
-    popq  %r13
-    popq  %r12
+    gas_pop r14, r13, r12
     ret
 
 # rdi = path -> ensures directory and parents exist (mkdir -p)
 .gas_comdat amber_mkdir_p
 .globl amber_mkdir_p
 amber_mkdir_p:
-    pushq %r12
-    pushq %r13
+    gas_push r12, r13
     subq  $AMBER_PATH_MAX, %rsp
     movq  %rdi, %rsi
     movq  %rsp, %rdi
@@ -138,8 +134,7 @@ amber_mkdir_p:
     movq  $0700, %rsi
     syscall
     addq  $AMBER_PATH_MAX, %rsp
-    popq  %r13
-    popq  %r12
+    gas_pop r13, r12
     ret
 
 # rdi = envp -> populates amber_*_path globals and creates state & img dirs
@@ -283,8 +278,7 @@ amber_touch_file:
 .gas_comdat amber_write_pid
 .globl amber_write_pid
 amber_write_pid:
-    pushq %r12
-    pushq %r13
+    gas_push r12, r13
     subq  $32, %rsp
     movq  %rdi, %r12
     movq  %rsi, %rdi
@@ -312,8 +306,7 @@ amber_write_pid:
     xorq  %rax, %rax
 2:
     addq  $32, %rsp
-    popq  %r13
-    popq  %r12
+    gas_pop r13, r12
     ret
 
 # rdi = path -> rax = parsed pid (>0) or 0 on error/missing
@@ -356,10 +349,7 @@ amber_read_pid:
 .gas_comdat amber_clean_dir
 .globl amber_clean_dir
 amber_clean_dir:
-    pushq %r12
-    pushq %r13
-    pushq %r14
-    pushq %r15
+    gas_push r12, r13, r14, r15
 
     movq  $LINUX_OPEN, %rax
     movq  $(LINUX_O_RDONLY | LINUX_O_DIRECTORY), %rsi
@@ -414,18 +404,14 @@ amber_clean_dir:
     syscall
 
 5:
-    popq  %r15
-    popq  %r14
-    popq  %r13
-    popq  %r12
+    gas_pop r15, r14, r13, r12
     ret
 
 # rdi = pid -> rax = ppid (>0) or 0 on error
 .gas_comdat amber_get_ppid
 .globl amber_get_ppid
 amber_get_ppid:
-    pushq %r12
-    pushq %r13
+    gas_push r12, r13
     subq  $328, %rsp
     movq  %rdi, %r12
 
@@ -485,17 +471,14 @@ amber_get_ppid:
     xorq  %rax, %rax
 .Lppid_ret:
     addq  $328, %rsp
-    popq  %r13
-    popq  %r12
+    gas_pop r13, r12
     ret
 
 # rdi = pid, rsi = ancestor_pid -> rax = 1 if pid == ancestor_pid or descends from it, else 0
 .gas_comdat amber_is_descendant
 .globl amber_is_descendant
 amber_is_descendant:
-    pushq %r12
-    pushq %r13
-    pushq %r14
+    gas_push r12, r13, r14
     testq %rdi, %rdi
     jz    .Ldesc_no
     testq %rsi, %rsi
@@ -522,9 +505,7 @@ amber_is_descendant:
 .Ldesc_no:
     xorq  %rax, %rax
 .Ldesc_ret:
-    popq  %r14
-    popq  %r13
-    popq  %r12
+    gas_pop r14, r13, r12
     ret
 
 .endif

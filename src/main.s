@@ -1,3 +1,4 @@
+.include "gas-macros/stack.inc"
 .include "std/syscall.inc"
 .include "std/io.inc"
 .include "mem/mem.inc"
@@ -110,8 +111,7 @@ _start:
 # rdi = argc, rsi = argv, rdx = envp -> rax = exit code
 .globl amber_main
 amber_main:
-    pushq %r12
-    pushq %r13
+    gas_push r12, r13
     movq  %rdi, %r12
     movq  %rsi, %r13
     movq  %rdx, amber_envp(%rip)
@@ -199,8 +199,7 @@ amber_main:
     call  amber_run
 
 .Lmain_ret:
-    popq  %r13
-    popq  %r12
+    gas_pop r13, r12
     ret
 
 # Returns rax = running amber PID if alive, else 0
@@ -252,8 +251,7 @@ amber_cmd_status_fn:
 
 .globl amber_cmd_freeze_fn
 amber_cmd_freeze_fn:
-    pushq %r12
-    pushq %r13
+    gas_push r12, r13
     subq  $24, %rsp
 
     call  amber_get_running_pid
@@ -316,8 +314,7 @@ amber_cmd_freeze_fn:
     movq  $1, %rax
 4:
     addq  $24, %rsp
-    popq  %r13
-    popq  %r12
+    gas_pop r13, r12
     ret
 
 .globl amber_cmd_clean_fn
@@ -343,10 +340,7 @@ amber_cmd_clean_fn:
 # rdi = slave_fd, rsi = master_fd, rdx = sig_fd -> rax = child_pid or <0
 .globl amber_spawn_shell
 amber_spawn_shell:
-    pushq %r12
-    pushq %r13
-    pushq %r14
-    pushq %r15
+    gas_push r12, r13, r14, r15
     subq  $24, %rsp
 
     movq  %rdi, %r12      # slave_fd
@@ -455,20 +449,13 @@ amber_spawn_shell:
 
 9:
     addq  $24, %rsp
-    popq  %r15
-    popq  %r14
-    popq  %r13
-    popq  %r12
+    gas_pop r15, r14, r13, r12
     ret
 
 # Main supervisor: auto-thaw or spawn shell, proxy PTY, freeze on signal/EOF
 .globl amber_run
 amber_run:
-    pushq %rbx
-    pushq %r12
-    pushq %r13
-    pushq %r14
-    pushq %r15
+    gas_push rbx, r12, r13, r14, r15
     # Stack frame: [0..23]=pollfd[3], [24..31]=sigmask, [32..39]=wait_status, [40..47]=is_manual, [48..63]=timespec
     subq  $64, %rsp
 
@@ -811,11 +798,7 @@ amber_run:
 
 .Lrun_ret:
     addq  $64, %rsp
-    popq  %r15
-    popq  %r14
-    popq  %r13
-    popq  %r12
-    popq  %rbx
+    gas_pop r15, r14, r13, r12, rbx
     ret
 
 # rdi = log_path -> reads up to 4095 bytes of log and prints actionable hints if matched
