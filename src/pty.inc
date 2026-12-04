@@ -88,9 +88,7 @@ amber_pty_open:
 
 8:
     pushq %rax
-    movq  $LINUX_CLOSE, %rax
-    movq  %r12, %rdi
-    syscall
+    linux_syscall1 $LINUX_CLOSE, %r12
     popq  %rax
 9:
     addq  $16, %rsp

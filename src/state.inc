@@ -228,8 +228,7 @@ amber_touch_file:
     cmpq  $0, %rax
     jl    1f
     movq  %rax, %rdi
-    movq  $LINUX_CLOSE, %rax
-    syscall
+    linux_syscall0 $LINUX_CLOSE
     xorq  %rax, %rax
 1:
     ret
@@ -248,11 +247,7 @@ amber_write_pid:
     movb  $'\n', (%rsp,%r13,1)
     incq  %r13
 
-    movq  $LINUX_OPEN, %rax
-    movq  %r12, %rdi
-    movq  $(LINUX_O_WRONLY | LINUX_O_CREAT | LINUX_O_TRUNC), %rsi
-    movq  $0600, %rdx
-    syscall
+    linux_syscall3 $LINUX_OPEN, %r12, $(LINUX_O_WRONLY | LINUX_O_CREAT | LINUX_O_TRUNC), $0600
     cmpq  $0, %rax
     jl    2f
     movq  %rax, %r12

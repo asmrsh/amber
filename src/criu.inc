@@ -220,10 +220,7 @@ amber_criu_restore:
     syscall
 
     # dup2 slave_fd -> 0, 1, 2
-    movq  $LINUX_DUP2, %rax
-    movq  %r12, %rdi
-    movq  $0, %rsi
-    syscall
+    linux_syscall2 $LINUX_DUP2, %r12, $0
     linux_syscall2 $LINUX_DUP2, %r12, $1
     linux_syscall2 $LINUX_DUP2, %r12, $2
 
