@@ -12,5 +12,22 @@ license = "MIT"
 description = "Single-slot terminal hibernation capsule in pure x86_64 assembly (CRIU-backed)"
 
 [dependencies]
-linux = "^0.2"
-gas-macros = "^0.1.2"
+
+[reuse.includes]
+"gas-macros/elf.inc" = [".gas_comdat"]
+"gas-macros/equ.inc" = ["gas_equ"]
+"gas-macros/stack.inc" = ["gas_pop", "gas_push"]
+"linux/fcntl.inc" = [
+    "LINUX_O_CREAT", "LINUX_O_DIRECTORY", "LINUX_O_RDONLY",
+    "LINUX_O_RDWR", "LINUX_O_TRUNC", "LINUX_O_WRONLY",
+    "LINUX_STDIN", "LINUX_STDOUT",
+]
+"linux/syscall.inc" = [
+    "LINUX_ACCESS", "LINUX_CLOSE", "LINUX_DUP2",
+    "LINUX_EXECVE", "LINUX_EXIT", "LINUX_EXIT_GROUP",
+    "LINUX_FORK", "LINUX_GETDENTS64", "LINUX_GETEUID",
+    "LINUX_GETPID", "LINUX_IOCTL", "LINUX_KILL",
+    "LINUX_MKDIR", "LINUX_OPEN", "LINUX_POLL",
+    "LINUX_READ", "LINUX_UNLINK", "LINUX_UNLINKAT",
+    "LINUX_WAIT4", "LINUX_WRITE",
+]
