@@ -338,8 +338,7 @@ amber_spawn_shell:
     movq  %rax, %r15
 
     linux_syscall0 $LINUX_FORK
-    cmpq  $0, %rax
-    jl    9f
+    testq %rax, %rax
     jnz   9f
 
     # --- Child process ---
@@ -434,7 +433,7 @@ amber_run:
 
     # Open PTY pair -> r12 = master_fd, r13 = slave_fd
     call  amber_pty_open
-    cmpq  $0, %rax
+    testq %rax, %rax
     jge   2f
     amber_cstr amber_msg_pty_fail, std_eprint
     amber_unlink amber_pid_path
@@ -483,7 +482,7 @@ amber_run:
     # Parent no longer needs slave_fd
     linux_syscall1 $LINUX_CLOSE, %r13
 
-    cmpq  $0, %r15
+    testq %r15, %r15
     jg    .Lthaw_ok
 
     amber_cstr amber_msg_restore_fail, std_eprint
@@ -509,7 +508,7 @@ amber_run:
 
     linux_syscall1 $LINUX_CLOSE, %r13
 
-    cmpq  $0, %r15
+    testq %r15, %r15
     jg    .Lenter_loop
 
     amber_cstr amber_msg_spawn_fail, std_eprint
@@ -549,7 +548,7 @@ amber_run:
     movq  $80, %rdx
 .Ldo_poll:
     linux_syscall2 $LINUX_POLL, %rsp, $3
-    cmpq  $0, %rax
+    testq %rax, %rax
     jg    .Lcheck_pty
     je    .Lpoll_timeout
     cmpq  $-4, %rax
@@ -570,7 +569,7 @@ amber_run:
     jz    .Lcheck_pty_hup
 
     amber_read_buffer %r12, amber_io_buf, $4096
-    cmpq  $0, %rax
+    testq %rax, %rax
     jle   .Lnormal_exit
 
     movq  $LINUX_STDOUT, %rdi
@@ -589,7 +588,7 @@ amber_run:
     jz    .Lcheck_stdin_hup
 
     amber_read_buffer $LINUX_STDIN, amber_io_buf, $4096
-    cmpq  $0, %rax
+    testq %rax, %rax
     jle   .Ldo_freeze
 
     movq  %r12, %rdi
@@ -661,7 +660,6 @@ amber_run:
     syscall
     decq  %rbx
     jnz   .Lwait_sender
-    jmp   .Ldo_freeze_common
 
 .Ldo_freeze_common:
     call  amber_term_restore
@@ -714,7 +712,7 @@ amber_print_log_hint:
     xorq  %rsi, %rsi
     xorq  %rdx, %rdx
     syscall
-    cmpq  $0, %rax
+    testq %rax, %rax
     jl    3f
     movq  %rax, %r12
 
@@ -722,7 +720,7 @@ amber_print_log_hint:
     pushq %rax
     linux_syscall1 $LINUX_CLOSE, %r12
     popq  %rax
-    cmpq  $0, %rax
+    testq %rax, %rax
     jle   3f
     leaq  amber_io_buf(%rip), %r8
     movb  $0, (%r8,%rax,1)

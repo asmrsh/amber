@@ -234,7 +234,7 @@ amber_touch_file:
     movq  $(LINUX_O_WRONLY | LINUX_O_CREAT | LINUX_O_TRUNC), %rsi
     movq  $0600, %rdx
     syscall
-    cmpq  $0, %rax
+    testq %rax, %rax
     jl    1f
     movq  %rax, %rdi
     linux_syscall0 $LINUX_CLOSE
@@ -257,7 +257,7 @@ amber_write_pid:
     incq  %r13
 
     linux_syscall3 $LINUX_OPEN, %r12, $(LINUX_O_WRONLY | LINUX_O_CREAT | LINUX_O_TRUNC), $0600
-    cmpq  $0, %rax
+    testq %rax, %rax
     jl    2f
     movq  %rax, %r12
     movq  %r12, %rdi
@@ -281,14 +281,14 @@ amber_read_pid:
     xorq  %rsi, %rsi
     xorq  %rdx, %rdx
     syscall
-    cmpq  $0, %rax
+    testq %rax, %rax
     jl    2f
     movq  %rax, %r12
     linux_syscall3 $LINUX_READ, %r12, %rsp, $31
     pushq %rax
     linux_syscall1 $LINUX_CLOSE, %r12
     popq  %rax
-    cmpq  $0, %rax
+    testq %rax, %rax
     jle   2f
     movb  $0, (%rsp,%rax,1)
     movq  %rsp, %rdi
@@ -311,7 +311,7 @@ amber_clean_dir:
     movq  $(LINUX_O_RDONLY | LINUX_O_DIRECTORY), %rsi
     xorq  %rdx, %rdx
     syscall
-    cmpq  $0, %rax
+    testq %rax, %rax
     jl    5f
     movq  %rax, %r12
 
@@ -321,7 +321,7 @@ amber_clean_dir:
     leaq  amber_dents_buf(%rip), %rsi
     movq  $8192, %rdx
     syscall
-    cmpq  $0, %rax
+    testq %rax, %rax
     jle   4f
     movq  %rax, %r13
     xorq  %r14, %r14
@@ -385,7 +385,7 @@ amber_get_ppid:
     xorq  %rsi, %rsi
     xorq  %rdx, %rdx
     syscall
-    cmpq  $0, %rax
+    testq %rax, %rax
     jl    .Lppid_fail
     movq  %rax, %r13
 
@@ -398,7 +398,7 @@ amber_get_ppid:
 
     linux_syscall1 $LINUX_CLOSE, %r13
 
-    cmpq  $0, %r12
+    testq %r12, %r12
     jle   .Lppid_fail
     movb  $0, 64(%rsp,%r12,1)
 

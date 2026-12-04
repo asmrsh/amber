@@ -193,7 +193,7 @@ amber_criu_restore:
     movq  $0, 136(%r8)
 2:
     linux_syscall0 $LINUX_FORK
-    cmpq  $0, %rax
+    testq %rax, %rax
     jl    9f
     jnz   5f
 

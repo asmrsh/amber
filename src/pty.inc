@@ -45,14 +45,14 @@ amber_pty_open:
     movq  $(LINUX_O_RDWR | AMBER_O_NOCTTY | AMBER_O_CLOEXEC), %rsi
     xorq  %rdx, %rdx
     syscall
-    cmpq  $0, %rax
+    testq %rax, %rax
     jl    9f
     movq  %rax, %r12
 
     # unlockpt: ioctl(master_fd, TIOCSPTLCK, &zero)
     movl  $0, (%rsp)
     linux_syscall3 $LINUX_IOCTL, %r12, $AMBER_TIOCSPTLCK, %rsp
-    cmpq  $0, %rax
+    testq %rax, %rax
     jl    8f
 
     # pts number: ioctl(master_fd, TIOCGPTN, &ptn)
@@ -62,7 +62,7 @@ amber_pty_open:
     movq  $AMBER_TIOCGPTN, %rsi
     leaq  4(%rsp), %rdx
     syscall
-    cmpq  $0, %rax
+    testq %rax, %rax
     jl    8f
 
     # Build "/dev/pts/<ptn>"
@@ -80,7 +80,7 @@ amber_pty_open:
     movq  $(LINUX_O_RDWR | AMBER_O_NOCTTY), %rsi
     xorq  %rdx, %rdx
     syscall
-    cmpq  $0, %rax
+    testq %rax, %rax
     jl    8f
 
     movq  %rax, %rdx
@@ -102,7 +102,7 @@ amber_pty_open:
 amber_term_enter_raw:
     leaq  amber_orig_termios(%rip), %rdx
     linux_syscall2 $LINUX_IOCTL, $LINUX_STDIN, $AMBER_TCGETS
-    cmpq  $0, %rax
+    testq %rax, %rax
     jl    1f
 
     movq  $1, amber_is_tty(%rip)
@@ -157,7 +157,7 @@ amber_term_restore:
 
 .macro amber_read_winsize failed
     linux_syscall3 $LINUX_IOCTL, $LINUX_STDIN, $AMBER_TIOCGWINSZ, %rsp
-    cmpq  $0, %rax
+    testq %rax, %rax
     jl    \failed
 .endm
 
