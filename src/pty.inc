@@ -6,6 +6,7 @@
 .include "gas-macros/elf.inc"
 
 .include "src/const.inc"
+.include "asmr-reuse/std/std_write.inc"
 
 .section .rodata
 amber_dev_ptmx:
@@ -141,11 +142,7 @@ amber_term_reset_screen:
     cmpq  $0, amber_had_tty(%rip)
     je    1f
     movq  $0, amber_had_tty(%rip)
-    movq  $LINUX_WRITE, %rax
-    movq  $LINUX_STDOUT, %rdi
-    leaq  amber_term_reset_seq(%rip), %rsi
-    movq  $AMBER_TERM_RESET_LEN, %rdx
-    syscall
+    std_write $LINUX_STDOUT, amber_term_reset_seq, $AMBER_TERM_RESET_LEN
 1:
     ret
 
