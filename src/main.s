@@ -4,6 +4,12 @@
 .include "src/pty.inc"
 .include "src/criu.inc"
 
+# Print an Amber message through the chosen standard-library stream.
+.macro amber_message text, writer=std_print
+    leaq  \text(%rip), %rdi
+    call  \writer
+.endm
+
 .section .rodata
 amber_ver_str:
     .asciz "amber 0.1.9\n"
@@ -138,20 +144,17 @@ amber_main:
     amber_jump_cmd amber_cmd_freeze, .Ldo_freeze_cmd
     amber_jump_cmd amber_cmd_clean, .Ldo_clean
 
-    leaq  amber_msg_unknown(%rip), %rdi
-    call  std_eprint
+    amber_message amber_msg_unknown, std_eprint
     movq  $1, %rax
     jmp   .Lmain_ret
 
 .Ldo_help:
-    leaq  amber_help_str(%rip), %rdi
-    call  std_print
+    amber_message amber_help_str
     xorq  %rax, %rax
     jmp   .Lmain_ret
 
 .Ldo_version:
-    leaq  amber_ver_str(%rip), %rdi
-    call  std_print
+    amber_message amber_ver_str
     xorq  %rax, %rax
     jmp   .Lmain_ret
 
@@ -202,8 +205,7 @@ amber_cmd_status_fn:
     call  amber_get_running_pid
     testq %rax, %rax
     jz    1f
-    leaq  amber_msg_status_running(%rip), %rdi
-    call  std_print
+    amber_message amber_msg_status_running
     xorq  %rax, %rax
     ret
 1:
@@ -211,13 +213,11 @@ amber_cmd_status_fn:
     call  amber_file_exists
     testq %rax, %rax
     jz    2f
-    leaq  amber_msg_status_frozen(%rip), %rdi
-    call  std_print
+    amber_message amber_msg_status_frozen
     xorq  %rax, %rax
     ret
 2:
-    leaq  amber_msg_status_idle(%rip), %rdi
-    call  std_print
+    amber_message amber_msg_status_idle
     xorq  %rax, %rax
     ret
 
@@ -267,18 +267,15 @@ amber_cmd_freeze_fn:
     decq  %r13
     jnz   1b
 
-    leaq  amber_msg_freeze_fail(%rip), %rdi
-    call  std_eprint
+    amber_message amber_msg_freeze_fail, std_eprint
     movq  $1, %rax
     jmp   4f
 2:
-    leaq  amber_msg_frozen_ok(%rip), %rdi
-    call  std_print
+    amber_message amber_msg_frozen_ok
     xorq  %rax, %rax
     jmp   4f
 3:
-    leaq  amber_msg_not_running(%rip), %rdi
-    call  std_eprint
+    amber_message amber_msg_not_running, std_eprint
     movq  $1, %rax
 4:
     addq  $24, %rsp
@@ -290,8 +287,7 @@ amber_cmd_clean_fn:
     call  amber_get_running_pid
     testq %rax, %rax
     jz    1f
-    leaq  amber_msg_already_running(%rip), %rdi
-    call  std_eprint
+    amber_message amber_msg_already_running, std_eprint
     movq  $1, %rax
     ret
 1:
@@ -300,8 +296,7 @@ amber_cmd_clean_fn:
     syscall
     leaq  amber_img_dir(%rip), %rdi
     call  amber_clean_dir
-    leaq  amber_msg_cleaned(%rip), %rdi
-    call  std_print
+    amber_message amber_msg_cleaned
     xorq  %rax, %rax
     ret
 
@@ -412,8 +407,7 @@ amber_run:
     call  amber_get_running_pid
     testq %rax, %rax
     jz    1f
-    leaq  amber_msg_already_running(%rip), %rdi
-    call  std_eprint
+    amber_message amber_msg_already_running, std_eprint
     movq  $1, %rax
     jmp   .Lrun_ret
 
@@ -428,8 +422,7 @@ amber_run:
     call  amber_pty_open
     cmpq  $0, %rax
     jge   2f
-    leaq  amber_msg_pty_fail(%rip), %rdi
-    call  std_eprint
+    amber_message amber_msg_pty_fail, std_eprint
     movq  $LINUX_UNLINK, %rax
     leaq  amber_pid_path(%rip), %rdi
     syscall
@@ -482,16 +475,14 @@ amber_run:
     cmpq  $0, %r15
     jg    .Lthaw_ok
 
-    leaq  amber_msg_restore_fail(%rip), %rdi
-    call  std_eprint
+    amber_message amber_msg_restore_fail, std_eprint
     leaq  amber_restore_log_path(%rip), %rdi
     call  amber_print_log_hint
     movq  $1, %rbx
     jmp   .Lcleanup_exit
 
 .Lthaw_ok:
-    leaq  amber_msg_thawed(%rip), %rdi
-    call  std_eprint
+    amber_message amber_msg_thawed, std_eprint
     # Jiggle PTY width by -1 col so diff-based TUIs (copilot/Ink, btop, zellij, vim)
     # invalidate their cached framebuffer, then restore real size after 80ms in poll loop.
     movq  %r12, %rdi
@@ -511,8 +502,7 @@ amber_run:
     cmpq  $0, %r15
     jg    .Lenter_loop
 
-    leaq  amber_msg_spawn_fail(%rip), %rdi
-    call  std_eprint
+    amber_message amber_msg_spawn_fail, std_eprint
     movq  $1, %rbx
     jmp   .Lcleanup_exit
 
@@ -688,24 +678,21 @@ amber_run:
     testq %rax, %rax
     jnz   .Lfreeze_failed
     call  amber_term_reset_screen
-    leaq  amber_msg_frozen_ok(%rip), %rdi
-    call  std_eprint
+    amber_message amber_msg_frozen_ok, std_eprint
     xorq  %rbx, %rbx
     jmp   .Lcleanup_exit
 
 .Lfreeze_failed:
     cmpq  $1, 40(%rsp)
     je    .Lfreeze_failed_keep
-    leaq  amber_msg_freeze_fail(%rip), %rdi
-    call  std_eprint
+    amber_message amber_msg_freeze_fail, std_eprint
     leaq  amber_dump_log_path(%rip), %rdi
     call  amber_print_log_hint
     movq  $1, %rbx
     jmp   .Lcleanup_exit
 
 .Lfreeze_failed_keep:
-    leaq  amber_msg_freeze_fail_keep(%rip), %rdi
-    call  std_eprint
+    amber_message amber_msg_freeze_fail_keep, std_eprint
     leaq  amber_dump_log_path(%rip), %rdi
     call  amber_print_log_hint
     call  amber_term_enter_raw
@@ -768,24 +755,21 @@ amber_print_log_hint:
     call  mem_contains_ci
     testq %rax, %rax
     jz    1f
-    leaq  amber_hint_io_uring_msg(%rip), %rdi
-    call  std_eprint
+    amber_message amber_hint_io_uring_msg, std_eprint
 1:
     leaq  amber_io_buf(%rip), %rdi
     leaq  amber_hint_perm_needle(%rip), %rsi
     call  mem_contains_ci
     testq %rax, %rax
     jz    2f
-    leaq  amber_hint_perm_msg(%rip), %rdi
-    call  std_eprint
+    amber_message amber_hint_perm_msg, std_eprint
 2:
     leaq  amber_io_buf(%rip), %rdi
     leaq  amber_hint_seccomp_needle(%rip), %rsi
     call  mem_contains_ci
     testq %rax, %rax
     jz    3f
-    leaq  amber_hint_seccomp_msg(%rip), %rdi
-    call  std_eprint
+    amber_message amber_hint_seccomp_msg, std_eprint
 3:
     popq  %r12
     ret
