@@ -60,9 +60,7 @@ amber_criu_dump:
     movq  %rsi, %r13
 
     # Remove old image files and stale frozen marker before dumping
-    movq  $LINUX_UNLINK, %rax
-    leaq  amber_frozen_path(%rip), %rdi
-    syscall
+    amber_unlink amber_frozen_path
 
     leaq  amber_img_dir(%rip), %rdi
     call  amber_clean_dir
@@ -145,9 +143,7 @@ amber_criu_restore:
     movq  %rcx, %r15      # envp
 
     # Remove stale child.pid
-    movq  $LINUX_UNLINK, %rax
-    leaq  amber_child_pid_path(%rip), %rdi
-    syscall
+    amber_unlink amber_child_pid_path
 
     # Build argv: criu restore -D <img_dir> -W <state_dir> -L /dev/null -j -l -d --pidfile <child.pid> --tcp-established --ext-unix-sk -o restore.log [--unprivileged]
     leaq  amber_criu_argv(%rip), %r8
@@ -257,9 +253,7 @@ amber_criu_restore:
     jnz   9f
 
     # Restore succeeded: clear frozen marker and read restored root PID
-    movq  $LINUX_UNLINK, %rax
-    leaq  amber_frozen_path(%rip), %rdi
-    syscall
+    amber_unlink amber_frozen_path
 
     leaq  amber_child_pid_path(%rip), %rdi
     call  amber_read_pid

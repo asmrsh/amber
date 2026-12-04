@@ -10,6 +10,15 @@
     call  \writer
 .endm
 
+# Read into a static buffer and leave the raw syscall result in %rax.
+.macro amber_read_buffer fd, buffer, capacity
+    movq  $LINUX_READ, %rax
+    movq  \fd, %rdi
+    leaq  \buffer(%rip), %rsi
+    movq  \capacity, %rdx
+    syscall
+.endm
+
 .section .rodata
 amber_ver_str:
     .asciz "amber 0.1.9\n"
@@ -291,9 +300,7 @@ amber_cmd_clean_fn:
     movq  $1, %rax
     ret
 1:
-    movq  $LINUX_UNLINK, %rax
-    leaq  amber_frozen_path(%rip), %rdi
-    syscall
+    amber_unlink amber_frozen_path
     leaq  amber_img_dir(%rip), %rdi
     call  amber_clean_dir
     amber_message amber_msg_cleaned
@@ -423,9 +430,7 @@ amber_run:
     cmpq  $0, %rax
     jge   2f
     amber_message amber_msg_pty_fail, std_eprint
-    movq  $LINUX_UNLINK, %rax
-    leaq  amber_pid_path(%rip), %rdi
-    syscall
+    amber_unlink amber_pid_path
     movq  $1, %rax
     jmp   .Lrun_ret
 
@@ -559,11 +564,7 @@ amber_run:
     testl $AMBER_POLLIN, %eax
     jz    .Lcheck_pty_hup
 
-    movq  $LINUX_READ, %rax
-    movq  %r12, %rdi
-    leaq  amber_io_buf(%rip), %rsi
-    movq  $4096, %rdx
-    syscall
+    amber_read_buffer %r12, amber_io_buf, $4096
     cmpq  $0, %rax
     jle   .Lnormal_exit
 
@@ -582,11 +583,7 @@ amber_run:
     testl $AMBER_POLLIN, %eax
     jz    .Lcheck_stdin_hup
 
-    movq  $LINUX_READ, %rax
-    movq  $LINUX_STDIN, %rdi
-    leaq  amber_io_buf(%rip), %rsi
-    movq  $4096, %rdx
-    syscall
+    amber_read_buffer $LINUX_STDIN, amber_io_buf, $4096
     cmpq  $0, %rax
     jle   .Ldo_freeze
 
@@ -606,11 +603,7 @@ amber_run:
     jz    .Lpoll_loop
 
 .Lsig_drain:
-    movq  $LINUX_READ, %rax
-    movq  %r14, %rdi
-    leaq  amber_siginfo_buf(%rip), %rsi
-    movq  $128, %rdx
-    syscall
+    amber_read_buffer %r14, amber_siginfo_buf, $128
     cmpq  $128, %rax
     jl    .Lpoll_loop
 
@@ -712,12 +705,7 @@ amber_run:
     call  amber_term_reset_screen
     linux_syscall1 $LINUX_CLOSE, %r12
     linux_syscall1 $LINUX_CLOSE, %r14
-    movq  $LINUX_UNLINK, %rax
-    leaq  amber_pid_path(%rip), %rdi
-    syscall
-    movq  $LINUX_UNLINK, %rax
-    leaq  amber_child_pid_path(%rip), %rdi
-    syscall
+    amber_unlink amber_pid_path, amber_child_pid_path
     movq  %rbx, %rax
 
 .Lrun_ret:
@@ -737,11 +725,7 @@ amber_print_log_hint:
     jl    3f
     movq  %rax, %r12
 
-    movq  $LINUX_READ, %rax
-    movq  %r12, %rdi
-    leaq  amber_io_buf(%rip), %rsi
-    movq  $4095, %rdx
-    syscall
+    amber_read_buffer %r12, amber_io_buf, $4095
     pushq %rax
     linux_syscall1 $LINUX_CLOSE, %r12
     popq  %rax

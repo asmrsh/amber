@@ -7,6 +7,15 @@
 
 .include "src/const.inc"
 
+# Remove named state files in order, leaving the last syscall result in %rax.
+.macro amber_unlink paths:vararg
+    .irp path, \paths
+        movq  $LINUX_UNLINK, %rax
+        leaq  \path(%rip), %rdi
+        syscall
+    .endr
+.endm
+
 .section .rodata
 amber_env_xdg_state:
     .asciz "XDG_STATE_HOME="
