@@ -100,11 +100,8 @@ amber_pty_open:
 .gas_comdat amber_term_enter_raw
 .globl amber_term_enter_raw
 amber_term_enter_raw:
-    movq  $LINUX_IOCTL, %rax
-    movq  $LINUX_STDIN, %rdi
-    movq  $AMBER_TCGETS, %rsi
     leaq  amber_orig_termios(%rip), %rdx
-    syscall
+    linux_syscall2 $LINUX_IOCTL, $LINUX_STDIN, $AMBER_TCGETS
     cmpq  $0, %rax
     jl    1f
 
@@ -125,11 +122,8 @@ amber_term_enter_raw:
     movb  $0, 22(%r8)
     movb  $1, 23(%r8)
 
-    movq  $LINUX_IOCTL, %rax
-    movq  $LINUX_STDIN, %rdi
-    movq  $AMBER_TCSETS, %rsi
     leaq  amber_raw_termios(%rip), %rdx
-    syscall
+    linux_syscall2 $LINUX_IOCTL, $LINUX_STDIN, $AMBER_TCSETS
     ret
 1:
     movq  $0, amber_is_tty(%rip)
@@ -161,6 +155,12 @@ amber_term_restore:
 1:
     ret
 
+.macro amber_read_winsize failed
+    linux_syscall3 $LINUX_IOCTL, $LINUX_STDIN, $AMBER_TIOCGWINSZ, %rsp
+    cmpq  $0, %rax
+    jl    \failed
+.endm
+
 # rdi = master_fd -> copies host stdin winsize to PTY master
 .gas_comdat amber_pty_sync_winsize
 .globl amber_pty_sync_winsize
@@ -169,9 +169,7 @@ amber_pty_sync_winsize:
     subq  $16, %rsp
     movq  %rdi, %r12
 
-    linux_syscall3 $LINUX_IOCTL, $LINUX_STDIN, $AMBER_TIOCGWINSZ, %rsp
-    cmpq  $0, %rax
-    jl    1f
+    amber_read_winsize 1f
 
     linux_syscall3 $LINUX_IOCTL, %r12, $AMBER_TIOCSWINSZ, %rsp
 1:
@@ -187,9 +185,8 @@ amber_pty_jiggle_winsize:
     subq  $16, %rsp
     movq  %rdi, %r12
 
-    linux_syscall3 $LINUX_IOCTL, $LINUX_STDIN, $AMBER_TIOCGWINSZ, %rsp
-    cmpq  $0, %rax
-    jl    1f
+    movq  $0, (%rsp)          # Initialize struct winsize before reading its columns.
+    amber_read_winsize 1f
 
     cmpw  $2, 2(%rsp)
     jbe   2f
@@ -201,4 +198,5 @@ amber_pty_jiggle_winsize:
     popq  %r12
     ret
 
+.purgem amber_read_winsize
 .endif
