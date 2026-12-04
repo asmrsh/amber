@@ -19,6 +19,16 @@
     syscall
 .endm
 
+# Reap one exited child without blocking and store its wait status.
+.macro amber_reap_child status
+    movq  $LINUX_WAIT4, %rax
+    movq  $-1, %rdi
+    leaq  \status, %rsi
+    movq  $AMBER_WNOHANG, %rdx
+    xorq  %r10, %r10
+    syscall
+.endm
+
 .section .rodata
 amber_ver_str:
     .asciz "amber 0.1.9\n"
@@ -619,12 +629,7 @@ amber_run:
     jmp   .Lsig_drain
 
 .Lon_chld:
-    movq  $LINUX_WAIT4, %rax
-    movq  $-1, %rdi
-    leaq  32(%rsp), %rsi
-    movq  $AMBER_WNOHANG, %rdx
-    xorq  %r10, %r10
-    syscall
+    amber_reap_child 32(%rsp)
     jmp   .Lsig_drain
 
 .Ldo_freeze:
@@ -686,12 +691,7 @@ amber_run:
 
 .Lnormal_exit:
     call  amber_term_restore
-    movq  $LINUX_WAIT4, %rax
-    movq  $-1, %rdi
-    leaq  32(%rsp), %rsi
-    movq  $AMBER_WNOHANG, %rdx
-    xorq  %r10, %r10
-    syscall
+    amber_reap_child 32(%rsp)
     xorq  %rbx, %rbx
 
 .Lcleanup_exit:
